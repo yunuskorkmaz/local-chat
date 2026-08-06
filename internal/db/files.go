@@ -59,9 +59,18 @@ func ListFilesOlderThan(conn *sql.DB, cutoffUnix int64) ([]FileRecord, error) {
 }
 
 func DeleteFile(conn *sql.DB, id int64) error {
-	if _, err := conn.Exec("DELETE FROM messages WHERE file_id = ?", id); err != nil {
+	tx, err := conn.Begin()
+	if err != nil {
 		return err
 	}
-	_, err := conn.Exec("DELETE FROM files WHERE id = ?", id)
-	return err
+	defer tx.Rollback()
+
+	if _, err := tx.Exec("DELETE FROM messages WHERE file_id = ?", id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM files WHERE id = ?", id); err != nil {
+		return err
+	}
+
+	return tx.Commit()
 }
