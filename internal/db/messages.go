@@ -58,7 +58,7 @@ func ListMessages(conn *sql.DB, roomID int64) ([]MessageView, error) {
 		 FROM messages m
 		 LEFT JOIN files f ON f.id = m.file_id
 		 WHERE m.room_id = ?
-		 ORDER BY m.created_at ASC`,
+		 ORDER BY m.created_at ASC, m.id ASC`,
 		roomID,
 	)
 	if err != nil {
