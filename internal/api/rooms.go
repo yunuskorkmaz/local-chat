@@ -1,0 +1,64 @@
+package api
+
+import (
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"local-chat/internal/db"
+)
+
+type roomResponse struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+func ListRoomsHandler(conn *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rooms, err := db.ListRooms(conn)
+		if err != nil {
+			http.Error(w, "failed to list rooms", http.StatusInternalServerError)
+			return
+		}
+
+		resp := make([]roomResponse, 0, len(rooms))
+		for _, room := range rooms {
+			resp = append(resp, roomResponse{ID: room.ID, Name: room.Name, CreatedAt: room.CreatedAt})
+		}
+		writeJSON(w, http.StatusOK, resp)
+	}
+}
+
+type createRoomRequest struct {
+	Name string `json:"name"`
+}
+
+func CreateRoomHandler(conn *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req createRoomRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+		req.Name = strings.TrimSpace(req.Name)
+		if req.Name == "" {
+			http.Error(w, "room name is required", http.StatusBadRequest)
+			return
+		}
+
+		room, err := db.CreateRoom(conn, req.Name)
+		if err != nil {
+			http.Error(w, "room name already exists or could not be created", http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusCreated, roomResponse{ID: room.ID, Name: room.Name, CreatedAt: room.CreatedAt})
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
