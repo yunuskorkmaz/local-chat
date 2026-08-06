@@ -42,6 +42,9 @@ func Load() (Config, error) {
 		if err != nil {
 			return Config{}, errors.New("MAX_FILE_SIZE_MB must be an integer")
 		}
+		if mb <= 0 {
+			return Config{}, errors.New("MAX_FILE_SIZE_MB must be a positive integer")
+		}
 		cfg.MaxFileSizeBytes = mb * 1024 * 1024
 	}
 
@@ -49,6 +52,9 @@ func Load() (Config, error) {
 		days, err := strconv.Atoi(v)
 		if err != nil {
 			return Config{}, errors.New("FILE_RETENTION_DAYS must be an integer")
+		}
+		if days <= 0 {
+			return Config{}, errors.New("FILE_RETENTION_DAYS must be a positive integer")
 		}
 		cfg.RetentionDays = days
 	}

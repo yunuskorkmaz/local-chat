@@ -71,3 +71,47 @@ func TestLoad_CustomValues(t *testing.T) {
 		t.Errorf("unexpected names: %v", cfg.Names)
 	}
 }
+
+func TestLoad_NegativeMaxFileSize(t *testing.T) {
+	clearEnv(t)
+	os.Setenv("NAMES", "Alice")
+	os.Setenv("MAX_FILE_SIZE_MB", "-5")
+	defer clearEnv(t)
+
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error when MAX_FILE_SIZE_MB is negative")
+	}
+}
+
+func TestLoad_ZeroMaxFileSize(t *testing.T) {
+	clearEnv(t)
+	os.Setenv("NAMES", "Alice")
+	os.Setenv("MAX_FILE_SIZE_MB", "0")
+	defer clearEnv(t)
+
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error when MAX_FILE_SIZE_MB is zero")
+	}
+}
+
+func TestLoad_NegativeRetentionDays(t *testing.T) {
+	clearEnv(t)
+	os.Setenv("NAMES", "Alice")
+	os.Setenv("FILE_RETENTION_DAYS", "-10")
+	defer clearEnv(t)
+
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error when FILE_RETENTION_DAYS is negative")
+	}
+}
+
+func TestLoad_ZeroRetentionDays(t *testing.T) {
+	clearEnv(t)
+	os.Setenv("NAMES", "Alice")
+	os.Setenv("FILE_RETENTION_DAYS", "0")
+	defer clearEnv(t)
+
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error when FILE_RETENTION_DAYS is zero")
+	}
+}
