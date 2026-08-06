@@ -50,7 +50,11 @@ func CreateRoomHandler(conn *sql.DB) http.HandlerFunc {
 
 		room, err := db.CreateRoom(conn, req.Name)
 		if err != nil {
-			http.Error(w, "room name already exists or could not be created", http.StatusConflict)
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+				http.Error(w, "room name already exists", http.StatusConflict)
+			} else {
+				http.Error(w, "failed to create room", http.StatusInternalServerError)
+			}
 			return
 		}
 		writeJSON(w, http.StatusCreated, roomResponse{ID: room.ID, Name: room.Name, CreatedAt: room.CreatedAt})

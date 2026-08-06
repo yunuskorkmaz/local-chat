@@ -57,3 +57,29 @@ func TestCreateRoomHandler_EmptyName(t *testing.T) {
 		t.Fatalf("expected 400, got %d", rec.Code)
 	}
 }
+
+func TestCreateRoomHandler_DuplicateName(t *testing.T) {
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+
+	// Create first room
+	firstReq := httptest.NewRequest(http.MethodPost, "/api/rooms", bytes.NewBufferString(`{"name":"Genel"}`))
+	firstRec := httptest.NewRecorder()
+	CreateRoomHandler(conn)(firstRec, firstReq)
+
+	if firstRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d", firstRec.Code)
+	}
+
+	// Try to create room with same name
+	secondReq := httptest.NewRequest(http.MethodPost, "/api/rooms", bytes.NewBufferString(`{"name":"Genel"}`))
+	secondRec := httptest.NewRecorder()
+	CreateRoomHandler(conn)(secondRec, secondReq)
+
+	if secondRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409, got %d: %s", secondRec.Code, secondRec.Body.String())
+	}
+}
