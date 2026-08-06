@@ -1,0 +1,80 @@
+package api
+
+import (
+	"log"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"local-chat/internal/ws"
+)
+
+var upgrader = websocket.Upgrader{
+	ReadBufferSize:  1024,
+	WriteBufferSize: 1024,
+	CheckOrigin:     func(r *http.Request) bool { return true },
+}
+
+func WSHandler(hub *ws.Hub) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		roomID, err := strconv.ParseInt(r.PathValue("roomID"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid room id", http.StatusBadRequest)
+			return
+		}
+
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			log.Printf("ws upgrade failed: %v", err)
+			return
+		}
+		defer conn.Close()
+
+		client := &ws.Client{Send: make(chan []byte, 16)}
+		hub.Register(roomID, client)
+		defer hub.Unregister(roomID, client)
+
+		done := make(chan struct{})
+		go func() {
+			readPump(conn)
+			close(done)
+		}()
+
+		writePump(conn, client, done)
+	}
+}
+
+// readPump discards any client-sent frames; it exists only to detect
+// disconnects and keep the connection's read deadline serviced.
+func readPump(conn *websocket.Conn) {
+	for {
+		if _, _, err := conn.ReadMessage(); err != nil {
+			return
+		}
+	}
+}
+
+func writePump(conn *websocket.Conn, client *ws.Client, done <-chan struct{}) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-done:
+			return
+		case msg, ok := <-client.Send:
+			if !ok {
+				return
+			}
+			if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+				return
+			}
+		case <-ticker.C:
+			if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
+			}
+		}
+	}
+}
