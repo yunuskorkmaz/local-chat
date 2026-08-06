@@ -133,6 +133,13 @@ function connectSocket(roomId) {
     scrollToBottom();
     notify(msg);
   });
+  state.socket.addEventListener('close', () => {
+    setTimeout(() => {
+      if (state.currentRoomId === roomId) {
+        connectSocket(roomId);
+      }
+    }, 2000);
+  });
 }
 
 messageForm.addEventListener('submit', async (e) => {
@@ -193,16 +200,32 @@ function renderMessage(msg) {
     bubble.appendChild(wrap);
   } else {
     const text = document.createElement('div');
-    text.innerHTML = linkify(msg.content);
+    renderTextContent(text, msg.content);
     bubble.appendChild(text);
   }
 
   messageList.appendChild(bubble);
 }
 
-function linkify(text) {
-  const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return escaped.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+function renderTextContent(container, text) {
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  let lastIndex = 0;
+  let match;
+  while ((match = urlRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+    }
+    const link = document.createElement('a');
+    link.href = match[0];
+    link.textContent = match[0];
+    link.target = '_blank';
+    link.rel = 'noopener';
+    container.appendChild(link);
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) {
+    container.appendChild(document.createTextNode(text.slice(lastIndex)));
+  }
 }
 
 function formatTime(unixSeconds) {
