@@ -32,6 +32,12 @@ func WSHandler(hub *ws.Hub) http.HandlerFunc {
 		}
 		defer conn.Close()
 
+		conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		conn.SetPongHandler(func(string) error {
+			conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+			return nil
+		})
+
 		client := &ws.Client{Send: make(chan []byte, 16)}
 		hub.Register(roomID, client)
 		defer hub.Unregister(roomID, client)
