@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ev Chat</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="name-screen" class="screen">
+    <div class="name-card">
+      <h1>Kimsin?</h1>
+      <div id="name-list" class="name-list"></div>
+    </div>
+  </div>
+
+  <div id="app" class="app hidden">
+    <aside id="room-panel" class="room-panel">
+      <div class="room-panel-header">
+        <span>Odalar</span>
+        <button id="theme-toggle" title="Tema değiştir">🌓</button>
+      </div>
+      <div id="room-list" class="room-list"></div>
+      <form id="new-room-form" class="new-room-form">
+        <input id="new-room-name" type="text" placeholder="Yeni oda adı" required>
+        <button type="submit">+</button>
+      </form>
+    </aside>
+
+    <main id="chat-panel" class="chat-panel hidden">
+      <div class="chat-header">
+        <button id="back-to-rooms" class="back-btn">←</button>
+        <span id="current-room-name"></span>
+      </div>
+      <div id="message-list" class="message-list"></div>
+      <form id="message-form" class="message-form">
+        <button id="attach-btn" type="button" title="Dosya ekle">📎</button>
+        <input id="file-input" type="file" hidden>
+        <input id="message-input" type="text" placeholder="Mesaj yaz..." autocomplete="off">
+        <button type="submit">Gönder</button>
+      </form>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

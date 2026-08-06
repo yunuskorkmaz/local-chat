@@ -1,0 +1,80 @@
+:root {
+  --bg: #ffffff;
+  --bg-secondary: #f2f3f5;
+  --text: #1a1a1a;
+  --text-secondary: #6b7280;
+  --border: #e5e7eb;
+  --bubble-self: #2563eb;
+  --bubble-self-text: #ffffff;
+  --bubble-other: #f2f3f5;
+  --bubble-other-text: #1a1a1a;
+  --accent: #2563eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181c;
+    --bg-secondary: #1f2229;
+    --text: #e5e7eb;
+    --text-secondary: #9ca3af;
+    --border: #2a2e37;
+    --bubble-other: #262a33;
+    --bubble-other-text: #e5e7eb;
+    --accent: #3b82f6;
+  }
+}
+
+:root[data-theme="light"] {
+  --bg: #ffffff; --bg-secondary: #f2f3f5; --text: #1a1a1a; --text-secondary: #6b7280;
+  --border: #e5e7eb; --bubble-other: #f2f3f5; --bubble-other-text: #1a1a1a; --accent: #2563eb;
+}
+:root[data-theme="dark"] {
+  --bg: #16181c; --bg-secondary: #1f2229; --text: #e5e7eb; --text-secondary: #9ca3af;
+  --border: #2a2e37; --bubble-other: #262a33; --bubble-other-text: #e5e7eb; --accent: #3b82f6;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+.hidden { display: none !important; }
+
+.screen { display: flex; align-items: center; justify-content: center; height: 100vh; }
+.name-card { background: var(--bg-secondary); padding: 2rem; border-radius: 12px; text-align: center; }
+.name-list { display: flex; gap: 0.75rem; margin-top: 1rem; flex-wrap: wrap; justify-content: center; }
+.name-list button { padding: 0.75rem 1.5rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; font-size: 1rem; }
+.name-list button:hover { background: var(--accent); color: #fff; }
+
+.app { display: flex; height: 100vh; }
+.room-panel { width: 280px; border-right: 1px solid var(--border); display: flex; flex-direction: column; background: var(--bg-secondary); }
+.room-panel-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem; font-weight: 600; }
+.room-panel-header button { background: none; border: none; font-size: 1.2rem; cursor: pointer; }
+.room-list { flex: 1; overflow-y: auto; }
+.room-item { padding: 0.75rem 1rem; cursor: pointer; border-bottom: 1px solid var(--border); }
+.room-item:hover, .room-item.active { background: var(--accent); color: #fff; }
+.new-room-form { display: flex; padding: 0.75rem; gap: 0.5rem; }
+.new-room-form input { flex: 1; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.new-room-form button { border: none; border-radius: 6px; background: var(--accent); color: #fff; padding: 0 0.75rem; cursor: pointer; }
+
+.chat-panel { flex: 1; display: flex; flex-direction: column; }
+.chat-header { display: flex; align-items: center; gap: 0.75rem; padding: 1rem; border-bottom: 1px solid var(--border); font-weight: 600; }
+.back-btn { display: none; background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--text); }
+.message-list { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+
+.bubble { max-width: 70%; padding: 0.6rem 0.9rem; border-radius: 14px; line-height: 1.4; word-wrap: break-word; }
+.bubble .meta { font-size: 0.75rem; opacity: 0.7; margin-bottom: 0.2rem; }
+.bubble a { color: inherit; text-decoration: underline; }
+.bubble.self { align-self: flex-end; background: var(--bubble-self); color: var(--bubble-self-text); }
+.bubble.other { align-self: flex-start; background: var(--bubble-other); color: var(--bubble-other-text); }
+.bubble .file-link { display: flex; align-items: center; gap: 0.5rem; }
+.bubble .share-btn { background: none; border: none; cursor: pointer; font-size: 1rem; color: inherit; }
+
+.message-form { display: flex; gap: 0.5rem; padding: 0.75rem; border-top: 1px solid var(--border); }
+.message-form input[type="text"] { flex: 1; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.message-form button { border: none; border-radius: 8px; background: var(--accent); color: #fff; padding: 0 1rem; cursor: pointer; }
+#attach-btn { background: none; color: var(--text); font-size: 1.2rem; }
+
+@media (max-width: 768px) {
+  .room-panel { width: 100%; }
+  .app.show-chat .room-panel { display: none; }
+  .app:not(.show-chat) .chat-panel { display: none; }
+  .back-btn { display: inline-block; }
+}
