@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -84,6 +85,12 @@ func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeByt
 
 		msg, err := db.InsertFileMessage(conn, roomID, sender, fileRecord.ID)
 		if err != nil {
+			if rmErr := os.Remove(storedPath); rmErr != nil {
+				log.Printf("failed to remove orphaned file %q: %v", storedPath, rmErr)
+			}
+			if delErr := db.DeleteFile(conn, fileRecord.ID); delErr != nil {
+				log.Printf("failed to delete orphaned file record %d: %v", fileRecord.ID, delErr)
+			}
 			http.Error(w, "failed to save message", http.StatusInternalServerError)
 			return
 		}

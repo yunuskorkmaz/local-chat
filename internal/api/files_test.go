@@ -79,6 +79,74 @@ func TestUploadAndDownloadFileHandlers(t *testing.T) {
 	}
 }
 
+func TestUploadFileHandler_MessageInsertFailureCleansUpFile(t *testing.T) {
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+
+	room, err := db.CreateRoom(conn, "Genel")
+	if err != nil {
+		t.Fatalf("create room: %v", err)
+	}
+
+	// Force db.InsertFileMessage to fail after db.InsertFile has already
+	// succeeded, so we can verify the handler cleans up the orphaned file
+	// (both on disk and in the files table).
+	if _, err := conn.Exec(`
+		CREATE TRIGGER reject_file_messages
+		BEFORE INSERT ON messages
+		WHEN NEW.type = 'file'
+		BEGIN
+			SELECT RAISE(ABORT, 'forced failure for test');
+		END;
+	`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	hub := ws.NewHub()
+	dataDir := t.TempDir()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/rooms/{roomID}/files", UploadFileHandler(conn, hub, dataDir, 10<<20))
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	writer.WriteField("sender", "Yunus")
+	part, err := writer.CreateFormFile("file", "test.txt")
+	if err != nil {
+		t.Fatalf("create form file: %v", err)
+	}
+	part.Write([]byte("merhaba dunya"))
+	writer.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/files", body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	entries, err := os.ReadDir(dataDir + "/files")
+	if err != nil {
+		t.Fatalf("read stored files dir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("expected orphaned file to be removed from disk, got %d entries", len(entries))
+	}
+
+	var fileCount int
+	if err := conn.QueryRow("SELECT COUNT(*) FROM files").Scan(&fileCount); err != nil {
+		t.Fatalf("count files: %v", err)
+	}
+	if fileCount != 0 {
+		t.Errorf("expected orphaned file record to be deleted, got %d rows", fileCount)
+	}
+}
+
 func TestUploadFileHandler_TooLarge(t *testing.T) {
 	conn, err := db.Open(":memory:")
 	if err != nil {
