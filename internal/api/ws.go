@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"log"
 	"net/http"
 	"strconv"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"local-chat/internal/auth"
+	"local-chat/internal/db"
 	"local-chat/internal/ws"
 )
 
@@ -17,11 +20,22 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin:     func(r *http.Request) bool { return true },
 }
 
-func WSHandler(hub *ws.Hub) http.HandlerFunc {
+func WSHandler(hub *ws.Hub, dbConn *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		roomID, err := strconv.ParseInt(r.PathValue("roomID"), 10, 64)
 		if err != nil {
 			http.Error(w, "invalid room id", http.StatusBadRequest)
+			return
+		}
+
+		ac := auth.FromContext(r.Context())
+		ok, err := db.CanViewRoom(dbConn, ac.UserID, ac.Role, roomID)
+		if err != nil {
+			http.Error(w, "failed to check access", http.StatusInternalServerError)
+			return
+		}
+		if !ok {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 

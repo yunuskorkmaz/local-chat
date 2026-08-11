@@ -39,7 +39,7 @@ func main() {
 	mux.HandleFunc("POST /api/rooms/{roomID}/messages", api.CreateMessageHandler(conn, hub))
 	mux.HandleFunc("POST /api/rooms/{roomID}/files", api.UploadFileHandler(conn, hub, cfg.DataDir, cfg.MaxFileSizeBytes))
 	mux.HandleFunc("GET /api/files/{fileID}", api.DownloadFileHandler(conn))
-	mux.HandleFunc("GET /ws/rooms/{roomID}", api.WSHandler(hub))
+	mux.HandleFunc("GET /ws/rooms/{roomID}", api.WSHandler(hub, conn))
 	mux.Handle("/", http.FileServer(http.Dir("web")))
 
 	addr := ":" + cfg.Port

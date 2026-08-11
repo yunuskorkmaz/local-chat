@@ -19,6 +19,11 @@ func TestCreateAndListMessagesHandlers(t *testing.T) {
 	}
 	defer conn.Close()
 
+	admin, err := db.CreateUser(conn, "Yunus", "pass", "admin")
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+
 	room, err := db.CreateRoom(conn, "Genel")
 	if err != nil {
 		t.Fatalf("create room: %v", err)
@@ -33,7 +38,10 @@ func TestCreateAndListMessagesHandlers(t *testing.T) {
 
 	roomPath := "/api/rooms/" + strconv.FormatInt(room.ID, 10) + "/messages"
 
-	createReq := httptest.NewRequest(http.MethodPost, roomPath, bytes.NewBufferString(`{"sender":"Yunus","content":"selam"}`))
+	createReq := withAuth(
+		httptest.NewRequest(http.MethodPost, roomPath, bytes.NewBufferString(`{"content":"selam"}`)),
+		admin,
+	)
 	createRec := httptest.NewRecorder()
 	mux.ServeHTTP(createRec, createReq)
 
@@ -54,7 +62,7 @@ func TestCreateAndListMessagesHandlers(t *testing.T) {
 		t.Error("expected message to be broadcast to registered client")
 	}
 
-	listReq := httptest.NewRequest(http.MethodGet, roomPath, nil)
+	listReq := withAuth(httptest.NewRequest(http.MethodGet, roomPath, nil), admin)
 	listRec := httptest.NewRecorder()
 	mux.ServeHTTP(listRec, listReq)
 
@@ -74,6 +82,11 @@ func TestCreateMessageHandler_MissingFields(t *testing.T) {
 	}
 	defer conn.Close()
 
+	admin, err := db.CreateUser(conn, "admin", "pass", "admin")
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+
 	room, err := db.CreateRoom(conn, "Genel")
 	if err != nil {
 		t.Fatalf("create room: %v", err)
@@ -83,11 +96,43 @@ func TestCreateMessageHandler_MissingFields(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/rooms/{roomID}/messages", CreateMessageHandler(conn, hub))
 
-	req := httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/messages", bytes.NewBufferString(`{"sender":"","content":""}`))
+	req := withAuth(
+		httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/messages", bytes.NewBufferString(`{"content":""}`)),
+		admin,
+	)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+}
+
+func TestCreateMessageHandler_GuestForbidden(t *testing.T) {
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+
+	room, err := db.CreateRoom(conn, "Genel")
+	if err != nil {
+		t.Fatalf("create room: %v", err)
+	}
+	if err := db.SetRoomAccess(conn, room.ID, nil, true); err != nil {
+		t.Fatalf("set guest access: %v", err)
+	}
+	hub := ws.NewHub()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/rooms/{roomID}/messages", CreateMessageHandler(conn, hub))
+
+	// No auth context → guest
+	req := httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/messages", bytes.NewBufferString(`{"content":"hi"}`))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
 	}
 }
