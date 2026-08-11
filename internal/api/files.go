@@ -12,8 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
+	"local-chat/internal/auth"
 	"local-chat/internal/db"
 	"local-chat/internal/ws"
 )
@@ -26,15 +26,20 @@ func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeByt
 			return
 		}
 
-		r.Body = http.MaxBytesReader(w, r.Body, maxFileSizeBytes+1<<20) // headroom for multipart overhead
-		if err := r.ParseMultipartForm(32 << 20); err != nil {
-			http.Error(w, "file too large or invalid form", http.StatusRequestEntityTooLarge)
+		ac := auth.FromContext(r.Context())
+		ok, err := db.CanWriteRoom(conn, ac.UserID, ac.Role, roomID)
+		if err != nil {
+			http.Error(w, "failed to check access", http.StatusInternalServerError)
+			return
+		}
+		if !ok {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 
-		sender := strings.TrimSpace(r.FormValue("sender"))
-		if sender == "" {
-			http.Error(w, "sender is required", http.StatusBadRequest)
+		r.Body = http.MaxBytesReader(w, r.Body, maxFileSizeBytes+1<<20) // headroom for multipart overhead
+		if err := r.ParseMultipartForm(32 << 20); err != nil {
+			http.Error(w, "file too large or invalid form", http.StatusRequestEntityTooLarge)
 			return
 		}
 
@@ -83,7 +88,7 @@ func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeByt
 			return
 		}
 
-		msg, err := db.InsertFileMessage(conn, roomID, sender, fileRecord.ID)
+		msg, err := db.InsertFileMessage(conn, roomID, ac.Username, fileRecord.ID)
 		if err != nil {
 			if rmErr := os.Remove(storedPath); rmErr != nil {
 				log.Printf("failed to remove orphaned file %q: %v", storedPath, rmErr)
@@ -114,6 +119,17 @@ func DownloadFileHandler(conn *sql.DB) http.HandlerFunc {
 		file, err := db.GetFile(conn, fileID)
 		if err != nil {
 			http.Error(w, "file not found", http.StatusNotFound)
+			return
+		}
+
+		ac := auth.FromContext(r.Context())
+		ok, err := db.CanViewRoom(conn, ac.UserID, ac.Role, file.RoomID)
+		if err != nil {
+			http.Error(w, "failed to check access", http.StatusInternalServerError)
+			return
+		}
+		if !ok {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 

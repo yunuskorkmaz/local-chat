@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"local-chat/internal/auth"
 	"local-chat/internal/db"
 	"local-chat/internal/ws"
 )
@@ -46,6 +47,17 @@ func ListMessagesHandler(conn *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		ac := auth.FromContext(r.Context())
+		ok, err := db.CanViewRoom(conn, ac.UserID, ac.Role, roomID)
+		if err != nil {
+			http.Error(w, "failed to check access", http.StatusInternalServerError)
+			return
+		}
+		if !ok {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+
 		messages, err := db.ListMessages(conn, roomID)
 		if err != nil {
 			http.Error(w, "failed to list messages", http.StatusInternalServerError)
@@ -61,7 +73,6 @@ func ListMessagesHandler(conn *sql.DB) http.HandlerFunc {
 }
 
 type createMessageRequest struct {
-	Sender  string `json:"sender"`
 	Content string `json:"content"`
 }
 
@@ -73,19 +84,29 @@ func CreateMessageHandler(conn *sql.DB, hub *ws.Hub) http.HandlerFunc {
 			return
 		}
 
+		ac := auth.FromContext(r.Context())
+		ok, err := db.CanWriteRoom(conn, ac.UserID, ac.Role, roomID)
+		if err != nil {
+			http.Error(w, "failed to check access", http.StatusInternalServerError)
+			return
+		}
+		if !ok {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+
 		var req createMessageRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "invalid request body", http.StatusBadRequest)
 			return
 		}
-		req.Sender = strings.TrimSpace(req.Sender)
 		req.Content = strings.TrimSpace(req.Content)
-		if req.Sender == "" || req.Content == "" {
-			http.Error(w, "sender and content are required", http.StatusBadRequest)
+		if req.Content == "" {
+			http.Error(w, "content is required", http.StatusBadRequest)
 			return
 		}
 
-		msg, err := db.InsertTextMessage(conn, roomID, req.Sender, req.Content)
+		msg, err := db.InsertTextMessage(conn, roomID, ac.Username, req.Content)
 		if err != nil {
 			http.Error(w, "failed to save message", http.StatusInternalServerError)
 			return

@@ -21,6 +21,11 @@ func TestUploadAndDownloadFileHandlers(t *testing.T) {
 	}
 	defer conn.Close()
 
+	admin, err := db.CreateUser(conn, "Yunus", "pass", "admin")
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+
 	room, err := db.CreateRoom(conn, "Genel")
 	if err != nil {
 		t.Fatalf("create room: %v", err)
@@ -34,7 +39,6 @@ func TestUploadAndDownloadFileHandlers(t *testing.T) {
 
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
-	writer.WriteField("sender", "Yunus")
 	part, err := writer.CreateFormFile("file", "test.txt")
 	if err != nil {
 		t.Fatalf("create form file: %v", err)
@@ -42,7 +46,10 @@ func TestUploadAndDownloadFileHandlers(t *testing.T) {
 	part.Write([]byte("merhaba dunya"))
 	writer.Close()
 
-	uploadReq := httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/files", body)
+	uploadReq := withAuth(
+		httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/files", body),
+		admin,
+	)
 	uploadReq.Header.Set("Content-Type", writer.FormDataContentType())
 	uploadRec := httptest.NewRecorder()
 	mux.ServeHTTP(uploadRec, uploadReq)
@@ -58,8 +65,14 @@ func TestUploadAndDownloadFileHandlers(t *testing.T) {
 	if msg.File == nil || msg.File.OriginalName != "test.txt" {
 		t.Fatalf("unexpected message: %+v", msg)
 	}
+	if msg.SenderName != "Yunus" {
+		t.Errorf("expected sender from auth context, got %q", msg.SenderName)
+	}
 
-	downloadReq := httptest.NewRequest(http.MethodGet, "/api/files/"+strconv.FormatInt(msg.File.ID, 10), nil)
+	downloadReq := withAuth(
+		httptest.NewRequest(http.MethodGet, "/api/files/"+strconv.FormatInt(msg.File.ID, 10), nil),
+		admin,
+	)
 	downloadRec := httptest.NewRecorder()
 	mux.ServeHTTP(downloadRec, downloadReq)
 
@@ -85,6 +98,11 @@ func TestUploadFileHandler_MessageInsertFailureCleansUpFile(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 	defer conn.Close()
+
+	admin, err := db.CreateUser(conn, "Yunus", "pass", "admin")
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
 
 	room, err := db.CreateRoom(conn, "Genel")
 	if err != nil {
@@ -113,7 +131,6 @@ func TestUploadFileHandler_MessageInsertFailureCleansUpFile(t *testing.T) {
 
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
-	writer.WriteField("sender", "Yunus")
 	part, err := writer.CreateFormFile("file", "test.txt")
 	if err != nil {
 		t.Fatalf("create form file: %v", err)
@@ -121,7 +138,10 @@ func TestUploadFileHandler_MessageInsertFailureCleansUpFile(t *testing.T) {
 	part.Write([]byte("merhaba dunya"))
 	writer.Close()
 
-	req := httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/files", body)
+	req := withAuth(
+		httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/files", body),
+		admin,
+	)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -154,6 +174,11 @@ func TestUploadFileHandler_TooLarge(t *testing.T) {
 	}
 	defer conn.Close()
 
+	admin, err := db.CreateUser(conn, "Yunus", "pass", "admin")
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+
 	room, err := db.CreateRoom(conn, "Genel")
 	if err != nil {
 		t.Fatalf("create room: %v", err)
@@ -166,12 +191,14 @@ func TestUploadFileHandler_TooLarge(t *testing.T) {
 
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
-	writer.WriteField("sender", "Yunus")
 	part, _ := writer.CreateFormFile("file", "test.txt")
 	part.Write([]byte("this is definitely more than five bytes"))
 	writer.Close()
 
-	req := httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/files", body)
+	req := withAuth(
+		httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/files", body),
+		admin,
+	)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
