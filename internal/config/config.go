@@ -4,15 +4,15 @@ import (
 	"errors"
 	"os"
 	"strconv"
-	"strings"
 )
 
 type Config struct {
 	Port             string
 	DataDir          string
-	Names            []string
 	MaxFileSizeBytes int64
 	RetentionDays    int
+	SessionSecret    string
+	BootstrapAdmin   string
 }
 
 func Load() (Config, error) {
@@ -21,20 +21,12 @@ func Load() (Config, error) {
 		DataDir:          getEnv("DATA_DIR", "/data"),
 		MaxFileSizeBytes: 300 * 1024 * 1024,
 		RetentionDays:    30,
+		BootstrapAdmin:   os.Getenv("BOOTSTRAP_ADMIN"),
 	}
 
-	namesRaw := os.Getenv("NAMES")
-	if strings.TrimSpace(namesRaw) == "" {
-		return Config{}, errors.New("NAMES environment variable must be set (comma-separated list)")
-	}
-	for _, n := range strings.Split(namesRaw, ",") {
-		n = strings.TrimSpace(n)
-		if n != "" {
-			cfg.Names = append(cfg.Names, n)
-		}
-	}
-	if len(cfg.Names) == 0 {
-		return Config{}, errors.New("NAMES environment variable must contain at least one name")
+	cfg.SessionSecret = os.Getenv("SESSION_SECRET")
+	if cfg.SessionSecret == "" {
+		return Config{}, errors.New("SESSION_SECRET environment variable must be set")
 	}
 
 	if v := os.Getenv("MAX_FILE_SIZE_MB"); v != "" {
