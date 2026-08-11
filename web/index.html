@@ -70,8 +70,14 @@
         <button type="button" class="icon-btn" data-close-modal aria-label="Kapat">×</button>
       </div>
 
-      <section class="modal-section">
-        <h3>Şifre değiştir</h3>
+      <div class="tab-bar" role="tablist" aria-label="Hesap bölümleri">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="password" id="tab-password">Şifre</button>
+        <button type="button" class="tab-btn admin-tab hidden" role="tab" aria-selected="false" data-tab="users" id="tab-users">Kullanıcılar</button>
+        <button type="button" class="tab-btn admin-tab hidden" role="tab" aria-selected="false" data-tab="access" id="tab-access">Oda erişimi</button>
+      </div>
+
+      <section id="tab-panel-password" class="tab-panel" role="tabpanel" data-tab-panel="password">
+        <p class="section-hint">Hesap şifreni buradan güncelleyebilirsin.</p>
         <form id="change-password-form" class="stack-form">
           <label>
             Yeni şifre
@@ -86,8 +92,7 @@
         </form>
       </section>
 
-      <section id="admin-users-section" class="modal-section hidden">
-        <h3>Kullanıcılar</h3>
+      <section id="tab-panel-users" class="tab-panel hidden" role="tabpanel" data-tab-panel="users" hidden>
         <p class="section-hint">Üye veya admin ekle. Üyeler varsayılan olarak yalnızca Genel odasına yazar.</p>
         <div id="user-list" class="user-cards"></div>
         <form id="create-user-form" class="stack-form create-user-panel">
@@ -113,8 +118,7 @@
         </form>
       </section>
 
-      <section id="room-access-section" class="modal-section hidden">
-        <h3>Oda erişimi</h3>
+      <section id="tab-panel-access" class="tab-panel hidden" role="tabpanel" data-tab-panel="access" hidden>
         <p id="room-access-title" class="section-hint">Bir oda seçince üye listesi burada görünür.</p>
         <label class="toggle-row">
           <input id="guest-can-view" type="checkbox">
