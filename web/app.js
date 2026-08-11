@@ -15,6 +15,9 @@ const loginPassword = document.getElementById('login-password');
 const loginError = document.getElementById('login-error');
 const guestContinue = document.getElementById('guest-continue');
 const app = document.getElementById('app');
+const whoami = document.getElementById('whoami');
+const accountBtn = document.getElementById('account-btn');
+const accountModal = document.getElementById('account-modal');
 const roomList = document.getElementById('room-list');
 const newRoomForm = document.getElementById('new-room-form');
 const newRoomInput = document.getElementById('new-room-name');
@@ -28,12 +31,17 @@ const themeToggle = document.getElementById('theme-toggle');
 const attachBtn = document.getElementById('attach-btn');
 const fileInput = document.getElementById('file-input');
 const logoutBtn = document.getElementById('logout-btn');
-const adminPanel = document.getElementById('admin-panel');
+const adminUsersSection = document.getElementById('admin-users-section');
 const userList = document.getElementById('user-list');
 const createUserForm = document.getElementById('create-user-form');
 const newUsername = document.getElementById('new-username');
 const newPassword = document.getElementById('new-password');
 const newRole = document.getElementById('new-role');
+const createUserStatus = document.getElementById('create-user-status');
+const changePasswordForm = document.getElementById('change-password-form');
+const newOwnPassword = document.getElementById('new-own-password');
+const newOwnPassword2 = document.getElementById('new-own-password2');
+const passwordStatus = document.getElementById('password-status');
 const roomAccessSection = document.getElementById('room-access-section');
 const roomAccessTitle = document.getElementById('room-access-title');
 const guestCanView = document.getElementById('guest-can-view');
@@ -58,11 +66,23 @@ function isAdmin() {
 }
 
 function isLoggedIn() {
-  return state.me.role === 'admin' || state.me.role === 'member';
+  return (state.me.role === 'admin' || state.me.role === 'member') && !state.guestMode;
 }
 
 function myName() {
   return state.me.username || '';
+}
+
+function setStatus(el, text, kind) {
+  if (!text) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    el.classList.remove('error', 'ok');
+    return;
+  }
+  el.textContent = text;
+  el.classList.remove('hidden', 'error', 'ok');
+  if (kind) el.classList.add(kind);
 }
 
 themeToggle.addEventListener('click', () => {
@@ -89,20 +109,30 @@ async function init() {
 function showLogin() {
   loginScreen.classList.remove('hidden');
   app.classList.add('hidden');
-  loginError.classList.add('hidden');
-  loginError.textContent = '';
+  closeAccountModal();
+  setStatus(loginError, '', null);
 }
 
 function applyRoleUI() {
   const guest = isGuest();
   const admin = isAdmin();
-  const loggedIn = isLoggedIn() && !state.guestMode;
+  const loggedIn = isLoggedIn();
 
   messageForm.classList.toggle('hidden', guest);
   attachBtn.classList.toggle('hidden', guest);
   newRoomForm.classList.toggle('hidden', !admin);
-  adminPanel.classList.toggle('hidden', !admin);
   logoutBtn.classList.toggle('hidden', !loggedIn);
+  accountBtn.classList.toggle('hidden', !loggedIn);
+  adminUsersSection.classList.toggle('hidden', !admin);
+  roomAccessSection.classList.toggle('hidden', !admin);
+
+  if (loggedIn) {
+    whoami.classList.remove('hidden');
+    whoami.textContent = state.me.username + (admin ? ' · admin' : '');
+  } else {
+    whoami.classList.add('hidden');
+    whoami.textContent = '';
+  }
 }
 
 async function showApp() {
@@ -115,9 +145,38 @@ async function showApp() {
   }
 }
 
+function openAccountModal() {
+  accountModal.classList.remove('hidden');
+  accountModal.setAttribute('aria-hidden', 'false');
+  setStatus(passwordStatus, '', null);
+  setStatus(createUserStatus, '', null);
+  setStatus(accessStatus, '', null);
+  if (isAdmin()) {
+    loadUsers();
+    if (state.currentRoomId) {
+      const room = state.rooms.find((r) => r.id === state.currentRoomId);
+      if (room) loadRoomAccess(room);
+    } else {
+      roomAccessTitle.textContent = 'Bir oda seçince üye listesi burada görünür.';
+      memberCheckboxes.innerHTML = '';
+      guestCanView.checked = false;
+    }
+  }
+}
+
+function closeAccountModal() {
+  accountModal.classList.add('hidden');
+  accountModal.setAttribute('aria-hidden', 'true');
+}
+
+accountBtn.addEventListener('click', openAccountModal);
+accountModal.querySelectorAll('[data-close-modal]').forEach((el) => {
+  el.addEventListener('click', closeAccountModal);
+});
+
 loginForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  loginError.classList.add('hidden');
+  setStatus(loginError, '', null);
   const res = await fetch('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -127,8 +186,7 @@ loginForm.addEventListener('submit', async (e) => {
     }),
   });
   if (!res.ok) {
-    loginError.textContent = 'Giriş başarısız';
-    loginError.classList.remove('hidden');
+    setStatus(loginError, 'Giriş başarısız', 'error');
     return;
   }
   state.me = await res.json();
@@ -157,6 +215,28 @@ logoutBtn.addEventListener('click', async () => {
   app.classList.remove('show-chat');
   chatPanel.classList.add('hidden');
   showLogin();
+});
+
+changePasswordForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const p1 = newOwnPassword.value;
+  const p2 = newOwnPassword2.value;
+  if (p1 !== p2) {
+    setStatus(passwordStatus, 'Şifreler eşleşmiyor', 'error');
+    return;
+  }
+  const res = await fetch('/api/me/password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: p1 }),
+  });
+  if (!res.ok) {
+    setStatus(passwordStatus, 'Şifre değiştirilemedi', 'error');
+    return;
+  }
+  newOwnPassword.value = '';
+  newOwnPassword2.value = '';
+  setStatus(passwordStatus, 'Şifre güncellendi', 'ok');
 });
 
 async function loadRooms() {
@@ -206,10 +286,8 @@ async function openRoom(room) {
 
   connectSocket(room.id);
 
-  if (isAdmin()) {
+  if (isAdmin() && !accountModal.classList.contains('hidden')) {
     await loadRoomAccess(room);
-  } else {
-    roomAccessSection.classList.add('hidden');
   }
 }
 
@@ -273,19 +351,59 @@ async function loadUsers() {
   renderUserList();
 }
 
+function roleLabel(role) {
+  return role === 'admin' ? 'Admin' : 'Üye';
+}
+
 function renderUserList() {
   userList.innerHTML = '';
   state.users.forEach((user) => {
-    const row = document.createElement('div');
-    row.className = 'user-row';
-    const label = document.createElement('span');
-    label.textContent = `${user.username} (${user.role === 'admin' ? 'admin' : 'üye'})`;
-    row.appendChild(label);
+    const card = document.createElement('div');
+    card.className = 'user-card';
+
+    const main = document.createElement('div');
+    main.className = 'user-card-main';
+    const name = document.createElement('div');
+    name.className = 'user-card-name';
+    name.textContent = user.username + (user.id === state.me.id ? ' (sen)' : '');
+    const badge = document.createElement('span');
+    badge.className = 'role-badge ' + (user.role === 'admin' ? 'admin' : 'member');
+    badge.textContent = roleLabel(user.role);
+    main.appendChild(name);
+    main.appendChild(badge);
+    card.appendChild(main);
+
     if (user.id !== state.me.id) {
+      const actions = document.createElement('div');
+      actions.className = 'user-card-actions';
+
+      const roleBtn = document.createElement('button');
+      roleBtn.type = 'button';
+      roleBtn.className = 'ghost-btn';
+      roleBtn.textContent = user.role === 'admin' ? 'Üye yap' : 'Admin yap';
+      roleBtn.addEventListener('click', async () => {
+        const nextRole = user.role === 'admin' ? 'member' : 'admin';
+        const res = await fetch(`/api/users/${user.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: nextRole }),
+        });
+        if (res.ok) {
+          await loadUsers();
+          if (state.currentRoomId) {
+            const room = state.rooms.find((r) => r.id === state.currentRoomId);
+            if (room) await loadRoomAccess(room);
+          }
+        }
+      });
+      actions.appendChild(roleBtn);
+
       const del = document.createElement('button');
       del.type = 'button';
+      del.className = 'danger-btn';
       del.textContent = 'Sil';
       del.addEventListener('click', async () => {
+        if (!confirm(`${user.username} silinsin mi?`)) return;
         const res = await fetch(`/api/users/${user.id}`, { method: 'DELETE' });
         if (res.ok || res.status === 204) {
           await loadUsers();
@@ -295,14 +413,17 @@ function renderUserList() {
           }
         }
       });
-      row.appendChild(del);
+      actions.appendChild(del);
+      card.appendChild(actions);
     }
-    userList.appendChild(row);
+
+    userList.appendChild(card);
   });
 }
 
 createUserForm.addEventListener('submit', async (e) => {
   e.preventDefault();
+  setStatus(createUserStatus, '', null);
   const res = await fetch('/api/users', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -312,48 +433,53 @@ createUserForm.addEventListener('submit', async (e) => {
       role: newRole.value,
     }),
   });
-  if (res.ok) {
-    newUsername.value = '';
-    newPassword.value = '';
-    newRole.value = 'member';
-    await loadUsers();
-    if (state.currentRoomId) {
-      const room = state.rooms.find((r) => r.id === state.currentRoomId);
-      if (room) await loadRoomAccess(room);
-    }
+  if (!res.ok) {
+    const msg = res.status === 409 ? 'Bu kullanıcı adı zaten var' : 'Kullanıcı eklenemedi';
+    setStatus(createUserStatus, msg, 'error');
+    return;
+  }
+  newUsername.value = '';
+  newPassword.value = '';
+  newRole.value = 'member';
+  setStatus(createUserStatus, 'Kullanıcı eklendi', 'ok');
+  await loadUsers();
+  if (state.currentRoomId) {
+    const room = state.rooms.find((r) => r.id === state.currentRoomId);
+    if (room) await loadRoomAccess(room);
   }
 });
 
 async function loadRoomAccess(room) {
-  roomAccessSection.classList.remove('hidden');
-  roomAccessTitle.textContent = room.name;
-  accessStatus.textContent = '';
+  roomAccessTitle.textContent = `Seçili oda: ${room.name}`;
+  setStatus(accessStatus, '', null);
   const res = await fetch(`/api/rooms/${room.id}/access`);
-  if (!res.ok) {
-    roomAccessSection.classList.add('hidden');
-    return;
-  }
+  if (!res.ok) return;
   const access = await res.json();
   guestCanView.checked = !!access.guest_can_view;
   const memberSet = new Set(access.member_ids || []);
   memberCheckboxes.innerHTML = '';
-  state.users
-    .filter((u) => u.role === 'member')
-    .forEach((user) => {
-      const label = document.createElement('label');
-      label.className = 'checkbox-row';
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.value = String(user.id);
-      cb.checked = memberSet.has(user.id);
-      label.appendChild(cb);
-      label.appendChild(document.createTextNode(user.username));
-      memberCheckboxes.appendChild(label);
-    });
+  const members = state.users.filter((u) => u.role === 'member');
+  if (members.length === 0) {
+    return;
+  }
+  members.forEach((user) => {
+    const label = document.createElement('label');
+    label.className = 'checkbox-row';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.value = String(user.id);
+    cb.checked = memberSet.has(user.id);
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(user.username));
+    memberCheckboxes.appendChild(label);
+  });
 }
 
 saveAccessBtn.addEventListener('click', async () => {
-  if (!state.currentRoomId) return;
+  if (!state.currentRoomId) {
+    setStatus(accessStatus, 'Önce bir oda seç', 'error');
+    return;
+  }
   const memberIds = Array.from(memberCheckboxes.querySelectorAll('input[type="checkbox"]:checked'))
     .map((cb) => Number(cb.value));
   const res = await fetch(`/api/rooms/${state.currentRoomId}/access`, {
@@ -364,7 +490,7 @@ saveAccessBtn.addEventListener('click', async () => {
       guest_can_view: guestCanView.checked,
     }),
   });
-  accessStatus.textContent = res.ok ? 'Kaydedildi' : 'Kaydedilemedi';
+  setStatus(accessStatus, res.ok ? 'Erişim kaydedildi' : 'Kaydedilemedi', res.ok ? 'ok' : 'error');
 });
 
 function renderMessage(msg) {
