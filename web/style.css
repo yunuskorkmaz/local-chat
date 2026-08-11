@@ -118,17 +118,29 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 .modal-header {
   display: flex; align-items: center; justify-content: space-between;
-  position: sticky; top: 0; background: var(--bg); padding: 1rem 0 0.75rem; z-index: 1;
+  position: sticky; top: 0; background: var(--bg); padding: 1rem 0 0.5rem; z-index: 1;
 }
 .modal-header h2 { margin: 0; font-size: 1.2rem; }
 .icon-btn {
   border: none; background: none; color: var(--text-secondary);
   font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 0.2rem 0.4rem;
 }
-.modal-section {
-  border-top: 1px solid var(--border); padding: 1rem 0 0.25rem; margin-top: 0.5rem;
+.tab-bar {
+  display: flex; gap: 0.25rem; padding: 0.15rem;
+  margin: 0 0 1rem; border-radius: 10px; background: var(--bg-secondary);
+  border: 1px solid var(--border); position: sticky; top: 3.1rem; z-index: 1;
 }
-.modal-section h3 { margin: 0 0 0.35rem; font-size: 1rem; }
+.tab-btn {
+  flex: 1; border: none; background: transparent; color: var(--text-secondary);
+  padding: 0.55rem 0.4rem; border-radius: 8px; cursor: pointer;
+  font-size: 0.9rem; font-weight: 600;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active {
+  background: var(--bg); color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.tab-panel { padding-bottom: 0.5rem; }
 .section-hint { margin: 0 0 0.85rem; color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4; }
 .stack-form { display: flex; flex-direction: column; gap: 0.7rem; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }

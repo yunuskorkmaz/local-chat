@@ -31,7 +31,9 @@ const themeToggle = document.getElementById('theme-toggle');
 const attachBtn = document.getElementById('attach-btn');
 const fileInput = document.getElementById('file-input');
 const logoutBtn = document.getElementById('logout-btn');
-const adminUsersSection = document.getElementById('admin-users-section');
+const adminTabs = document.querySelectorAll('.admin-tab');
+const tabButtons = document.querySelectorAll('.tab-btn');
+const tabPanels = document.querySelectorAll('[data-tab-panel]');
 const userList = document.getElementById('user-list');
 const createUserForm = document.getElementById('create-user-form');
 const newUsername = document.getElementById('new-username');
@@ -42,7 +44,6 @@ const changePasswordForm = document.getElementById('change-password-form');
 const newOwnPassword = document.getElementById('new-own-password');
 const newOwnPassword2 = document.getElementById('new-own-password2');
 const passwordStatus = document.getElementById('password-status');
-const roomAccessSection = document.getElementById('room-access-section');
 const roomAccessTitle = document.getElementById('room-access-title');
 const guestCanView = document.getElementById('guest-can-view');
 const memberCheckboxes = document.getElementById('member-checkboxes');
@@ -123,8 +124,7 @@ function applyRoleUI() {
   newRoomForm.classList.toggle('hidden', !admin);
   logoutBtn.classList.toggle('hidden', !loggedIn);
   accountBtn.classList.toggle('hidden', !loggedIn);
-  adminUsersSection.classList.toggle('hidden', !admin);
-  roomAccessSection.classList.toggle('hidden', !admin);
+  adminTabs.forEach((tab) => tab.classList.toggle('hidden', !admin));
 
   if (loggedIn) {
     whoami.classList.remove('hidden');
@@ -134,6 +134,41 @@ function applyRoleUI() {
     whoami.textContent = '';
   }
 }
+
+function switchTab(tabId) {
+  if ((tabId === 'users' || tabId === 'access') && !isAdmin()) {
+    tabId = 'password';
+  }
+  tabButtons.forEach((btn) => {
+    const active = btn.dataset.tab === tabId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  tabPanels.forEach((panel) => {
+    const active = panel.dataset.tabPanel === tabId;
+    panel.classList.toggle('hidden', !active);
+    if (active) panel.removeAttribute('hidden');
+    else panel.setAttribute('hidden', '');
+  });
+  if (tabId === 'users' && isAdmin()) {
+    loadUsers();
+  }
+  if (tabId === 'access' && isAdmin()) {
+    if (state.currentRoomId) {
+      const room = state.rooms.find((r) => r.id === state.currentRoomId);
+      if (room) loadRoomAccess(room);
+    } else {
+      roomAccessTitle.textContent = 'Bir oda seçince üye listesi burada görünür.';
+      memberCheckboxes.innerHTML = '';
+      guestCanView.checked = false;
+      setStatus(accessStatus, '', null);
+    }
+  }
+}
+
+tabButtons.forEach((btn) => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
 
 async function showApp() {
   loginScreen.classList.add('hidden');
@@ -151,17 +186,7 @@ function openAccountModal() {
   setStatus(passwordStatus, '', null);
   setStatus(createUserStatus, '', null);
   setStatus(accessStatus, '', null);
-  if (isAdmin()) {
-    loadUsers();
-    if (state.currentRoomId) {
-      const room = state.rooms.find((r) => r.id === state.currentRoomId);
-      if (room) loadRoomAccess(room);
-    } else {
-      roomAccessTitle.textContent = 'Bir oda seçince üye listesi burada görünür.';
-      memberCheckboxes.innerHTML = '';
-      guestCanView.checked = false;
-    }
-  }
+  switchTab('password');
 }
 
 function closeAccountModal() {
@@ -286,7 +311,8 @@ async function openRoom(room) {
 
   connectSocket(room.id);
 
-  if (isAdmin() && !accountModal.classList.contains('hidden')) {
+  const accessPanel = document.getElementById('tab-panel-access');
+  if (isAdmin() && !accountModal.classList.contains('hidden') && accessPanel && !accessPanel.classList.contains('hidden')) {
     await loadRoomAccess(room);
   }
 }
