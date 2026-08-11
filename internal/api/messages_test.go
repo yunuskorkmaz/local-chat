@@ -119,7 +119,7 @@ func TestCreateMessageHandler_GuestForbidden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create room: %v", err)
 	}
-	if err := db.SetRoomAccess(conn, room.ID, nil, true); err != nil {
+	if err := db.SetRoomAccess(conn, room.ID, nil, true, false); err != nil {
 		t.Fatalf("set guest access: %v", err)
 	}
 	hub := ws.NewHub()

@@ -18,15 +18,17 @@ func CanViewRoom(conn *sql.DB, userID int64, role string, roomID int64) (bool, e
 		}
 		return true, nil
 	case "guest":
-		var guestCanView int
-		err := conn.QueryRow(`SELECT guest_can_view FROM rooms WHERE id = ?`, roomID).Scan(&guestCanView)
+		var guestCanView, guestCanWrite int
+		err := conn.QueryRow(
+			`SELECT guest_can_view, guest_can_write FROM rooms WHERE id = ?`, roomID,
+		).Scan(&guestCanView, &guestCanWrite)
 		if err == sql.ErrNoRows {
 			return false, nil
 		}
 		if err != nil {
 			return false, err
 		}
-		return guestCanView == 1, nil
+		return guestCanView == 1 || guestCanWrite == 1, nil
 	case "member":
 		return isRoomMember(conn, userID, roomID)
 	default:
@@ -47,7 +49,15 @@ func CanWriteRoom(conn *sql.DB, userID int64, role string, roomID int64) (bool, 
 		}
 		return true, nil
 	case "guest":
-		return false, nil
+		var guestCanWrite int
+		err := conn.QueryRow(`SELECT guest_can_write FROM rooms WHERE id = ?`, roomID).Scan(&guestCanWrite)
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return guestCanWrite == 1, nil
 	case "member":
 		return isRoomMember(conn, userID, roomID)
 	default:
@@ -74,16 +84,16 @@ func ListVisibleRooms(conn *sql.DB, userID int64, role string) ([]Room, error) {
 	)
 	switch role {
 	case "admin":
-		rows, err = conn.Query(
-			`SELECT id, name, created_at, guest_can_view FROM rooms ORDER BY created_at ASC`,
-		)
+		rows, err = conn.Query(`SELECT ` + roomSelectCols + ` FROM rooms ORDER BY created_at ASC`)
 	case "guest":
 		rows, err = conn.Query(
-			`SELECT id, name, created_at, guest_can_view FROM rooms WHERE guest_can_view = 1 ORDER BY created_at ASC`,
+			`SELECT ` + roomSelectCols + ` FROM rooms
+			 WHERE guest_can_view = 1 OR guest_can_write = 1
+			 ORDER BY created_at ASC`,
 		)
 	case "member":
 		rows, err = conn.Query(
-			`SELECT r.id, r.name, r.created_at, r.guest_can_view
+			`SELECT r.id, r.name, r.created_at, r.guest_can_view, r.guest_can_write
 			 FROM rooms r
 			 INNER JOIN room_members m ON m.room_id = r.id
 			 WHERE m.user_id = ?
@@ -100,12 +110,10 @@ func ListVisibleRooms(conn *sql.DB, userID int64, role string) ([]Room, error) {
 
 	var rooms []Room
 	for rows.Next() {
-		var r Room
-		var guestCanView int
-		if err := rows.Scan(&r.ID, &r.Name, &r.CreatedAt, &guestCanView); err != nil {
+		r, err := scanRoom(rows)
+		if err != nil {
 			return nil, err
 		}
-		r.GuestCanView = guestCanView != 0
 		rooms = append(rooms, r)
 	}
 	return rooms, rows.Err()
@@ -132,7 +140,7 @@ func ListRoomMemberIDs(conn *sql.DB, roomID int64) ([]int64, error) {
 	return ids, rows.Err()
 }
 
-func SetRoomAccess(conn *sql.DB, roomID int64, memberIDs []int64, guestCanView bool) error {
+func SetRoomAccess(conn *sql.DB, roomID int64, memberIDs []int64, guestCanView, guestCanWrite bool) error {
 	tx, err := conn.Begin()
 	if err != nil {
 		return err
@@ -150,11 +158,21 @@ func SetRoomAccess(conn *sql.DB, roomID int64, memberIDs []int64, guestCanView b
 			return err
 		}
 	}
-	gcv := 0
+	// Write implies view.
+	if guestCanWrite {
+		guestCanView = true
+	}
+	gcv, gcw := 0, 0
 	if guestCanView {
 		gcv = 1
 	}
-	res, err := tx.Exec(`UPDATE rooms SET guest_can_view = ? WHERE id = ?`, gcv, roomID)
+	if guestCanWrite {
+		gcw = 1
+	}
+	res, err := tx.Exec(
+		`UPDATE rooms SET guest_can_view = ?, guest_can_write = ? WHERE id = ?`,
+		gcv, gcw, roomID,
+	)
 	if err != nil {
 		return err
 	}

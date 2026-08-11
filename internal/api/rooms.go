@@ -12,10 +12,21 @@ import (
 )
 
 type roomResponse struct {
-	ID           int64  `json:"id"`
-	Name         string `json:"name"`
-	CreatedAt    int64  `json:"created_at"`
-	GuestCanView bool   `json:"guest_can_view"`
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	CreatedAt     int64  `json:"created_at"`
+	GuestCanView  bool   `json:"guest_can_view"`
+	GuestCanWrite bool   `json:"guest_can_write"`
+}
+
+func toRoomResponse(room db.Room) roomResponse {
+	return roomResponse{
+		ID:            room.ID,
+		Name:          room.Name,
+		CreatedAt:     room.CreatedAt,
+		GuestCanView:  room.GuestCanView,
+		GuestCanWrite: room.GuestCanWrite,
+	}
 }
 
 func ListRoomsHandler(conn *sql.DB) http.HandlerFunc {
@@ -29,12 +40,7 @@ func ListRoomsHandler(conn *sql.DB) http.HandlerFunc {
 
 		resp := make([]roomResponse, 0, len(rooms))
 		for _, room := range rooms {
-			resp = append(resp, roomResponse{
-				ID:           room.ID,
-				Name:         room.Name,
-				CreatedAt:    room.CreatedAt,
-				GuestCanView: room.GuestCanView,
-			})
+			resp = append(resp, toRoomResponse(room))
 		}
 		writeJSON(w, http.StatusOK, resp)
 	}
@@ -72,23 +78,20 @@ func CreateRoomHandler(conn *sql.DB) http.HandlerFunc {
 			}
 			return
 		}
-		writeJSON(w, http.StatusCreated, roomResponse{
-			ID:           room.ID,
-			Name:         room.Name,
-			CreatedAt:    room.CreatedAt,
-			GuestCanView: room.GuestCanView,
-		})
+		writeJSON(w, http.StatusCreated, toRoomResponse(room))
 	}
 }
 
 type roomAccessResponse struct {
-	MemberIDs    []int64 `json:"member_ids"`
-	GuestCanView bool    `json:"guest_can_view"`
+	MemberIDs     []int64 `json:"member_ids"`
+	GuestCanView  bool    `json:"guest_can_view"`
+	GuestCanWrite bool    `json:"guest_can_write"`
 }
 
 type putRoomAccessRequest struct {
-	MemberIDs    []int64 `json:"member_ids"`
-	GuestCanView bool    `json:"guest_can_view"`
+	MemberIDs     []int64 `json:"member_ids"`
+	GuestCanView  bool    `json:"guest_can_view"`
+	GuestCanWrite bool    `json:"guest_can_write"`
 }
 
 func GetRoomAccessHandler(conn *sql.DB) http.HandlerFunc {
@@ -101,8 +104,7 @@ func GetRoomAccessHandler(conn *sql.DB) http.HandlerFunc {
 			http.Error(w, "invalid room id", http.StatusBadRequest)
 			return
 		}
-		var guestCanView int
-		err = conn.QueryRow(`SELECT guest_can_view FROM rooms WHERE id = ?`, roomID).Scan(&guestCanView)
+		room, err := db.GetRoomByID(conn, roomID)
 		if err == sql.ErrNoRows {
 			http.Error(w, "room not found", http.StatusNotFound)
 			return
@@ -120,8 +122,9 @@ func GetRoomAccessHandler(conn *sql.DB) http.HandlerFunc {
 			memberIDs = []int64{}
 		}
 		writeJSON(w, http.StatusOK, roomAccessResponse{
-			MemberIDs:    memberIDs,
-			GuestCanView: guestCanView != 0,
+			MemberIDs:     memberIDs,
+			GuestCanView:  room.GuestCanView,
+			GuestCanWrite: room.GuestCanWrite,
 		})
 	}
 }
@@ -144,7 +147,7 @@ func PutRoomAccessHandler(conn *sql.DB) http.HandlerFunc {
 		if req.MemberIDs == nil {
 			req.MemberIDs = []int64{}
 		}
-		if err := db.SetRoomAccess(conn, roomID, req.MemberIDs, req.GuestCanView); err != nil {
+		if err := db.SetRoomAccess(conn, roomID, req.MemberIDs, req.GuestCanView, req.GuestCanWrite); err != nil {
 			if err == sql.ErrNoRows {
 				http.Error(w, "room not found", http.StatusNotFound)
 				return
@@ -152,9 +155,11 @@ func PutRoomAccessHandler(conn *sql.DB) http.HandlerFunc {
 			http.Error(w, "failed to set room access", http.StatusInternalServerError)
 			return
 		}
+		view := req.GuestCanView || req.GuestCanWrite
 		writeJSON(w, http.StatusOK, roomAccessResponse{
-			MemberIDs:    req.MemberIDs,
-			GuestCanView: req.GuestCanView,
+			MemberIDs:     req.MemberIDs,
+			GuestCanView:  view,
+			GuestCanWrite: req.GuestCanWrite,
 		})
 	}
 }

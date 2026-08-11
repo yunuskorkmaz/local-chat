@@ -1,7 +1,6 @@
 package db
 
 import (
-	"database/sql"
 	"testing"
 )
 
@@ -29,10 +28,10 @@ func TestCanViewRoom_AdminMemberGuest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRoom Private: %v", err)
 	}
-	if err := SetRoomAccess(conn, publicRoom.ID, []int64{member.ID}, true); err != nil {
+	if err := SetRoomAccess(conn, publicRoom.ID, []int64{member.ID}, true, false); err != nil {
 		t.Fatalf("SetRoomAccess Public: %v", err)
 	}
-	if err := SetRoomAccess(conn, privateRoom.ID, nil, false); err != nil {
+	if err := SetRoomAccess(conn, privateRoom.ID, nil, false, false); err != nil {
 		t.Fatalf("SetRoomAccess Private: %v", err)
 	}
 
@@ -88,8 +87,16 @@ func TestCanWriteRoom_AdminMemberGuest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRoom Other: %v", err)
 	}
-	if err := SetRoomAccess(conn, room.ID, []int64{member.ID}, true); err != nil {
+	if err := SetRoomAccess(conn, room.ID, []int64{member.ID}, true, false); err != nil {
 		t.Fatalf("SetRoomAccess: %v", err)
+	}
+
+	writable, err := CreateRoom(conn, "GuestWrite")
+	if err != nil {
+		t.Fatalf("CreateRoom GuestWrite: %v", err)
+	}
+	if err := SetRoomAccess(conn, writable.ID, nil, true, true); err != nil {
+		t.Fatalf("SetRoomAccess GuestWrite: %v", err)
 	}
 
 	cases := []struct {
@@ -103,8 +110,9 @@ func TestCanWriteRoom_AdminMemberGuest(t *testing.T) {
 		{"admin can write other", admin.ID, "admin", other.ID, true},
 		{"member can write joined", member.ID, "member", room.ID, true},
 		{"member cannot write unjoined", member.ID, "member", other.ID, false},
-		{"guest cannot write public", 0, "guest", room.ID, false},
+		{"guest cannot write view-only", 0, "guest", room.ID, false},
 		{"guest cannot write other", 0, "guest", other.ID, false},
+		{"guest can write when allowed", 0, "guest", writable.ID, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -148,13 +156,13 @@ func TestListVisibleRooms_AdminMemberGuest(t *testing.T) {
 		t.Fatalf("CreateRoom Hidden: %v", err)
 	}
 
-	if err := SetRoomAccess(conn, publicRoom.ID, []int64{member.ID}, true); err != nil {
+	if err := SetRoomAccess(conn, publicRoom.ID, []int64{member.ID}, true, false); err != nil {
 		t.Fatalf("SetRoomAccess Public: %v", err)
 	}
-	if err := SetRoomAccess(conn, memberOnly.ID, []int64{member.ID}, false); err != nil {
+	if err := SetRoomAccess(conn, memberOnly.ID, []int64{member.ID}, false, false); err != nil {
 		t.Fatalf("SetRoomAccess MemberOnly: %v", err)
 	}
-	if err := SetRoomAccess(conn, hidden.ID, nil, false); err != nil {
+	if err := SetRoomAccess(conn, hidden.ID, nil, false, false); err != nil {
 		t.Fatalf("SetRoomAccess Hidden: %v", err)
 	}
 
@@ -216,7 +224,7 @@ func TestSetRoomAccess_ReplacesMembersAndGuestFlag(t *testing.T) {
 		t.Fatalf("CreateRoom: %v", err)
 	}
 
-	if err := SetRoomAccess(conn, room.ID, []int64{u1.ID}, false); err != nil {
+	if err := SetRoomAccess(conn, room.ID, []int64{u1.ID}, false, false); err != nil {
 		t.Fatalf("SetRoomAccess first: %v", err)
 	}
 	ids, err := ListRoomMemberIDs(conn, room.ID)
@@ -226,15 +234,15 @@ func TestSetRoomAccess_ReplacesMembersAndGuestFlag(t *testing.T) {
 	if len(ids) != 1 || ids[0] != u1.ID {
 		t.Fatalf("expected [%d], got %v", u1.ID, ids)
 	}
-	r, err := getRoomByID(conn, room.ID)
+	r, err := GetRoomByID(conn, room.ID)
 	if err != nil {
-		t.Fatalf("getRoomByID: %v", err)
+		t.Fatalf("GetRoomByID: %v", err)
 	}
-	if r.GuestCanView {
-		t.Fatal("expected guest_can_view false")
+	if r.GuestCanView || r.GuestCanWrite {
+		t.Fatal("expected guest flags false")
 	}
 
-	if err := SetRoomAccess(conn, room.ID, []int64{u2.ID}, true); err != nil {
+	if err := SetRoomAccess(conn, room.ID, []int64{u2.ID}, true, true); err != nil {
 		t.Fatalf("SetRoomAccess second: %v", err)
 	}
 	ids, err = ListRoomMemberIDs(conn, room.ID)
@@ -244,16 +252,16 @@ func TestSetRoomAccess_ReplacesMembersAndGuestFlag(t *testing.T) {
 	if len(ids) != 1 || ids[0] != u2.ID {
 		t.Fatalf("expected [%d] after replace, got %v", u2.ID, ids)
 	}
-	r, err = getRoomByID(conn, room.ID)
+	r, err = GetRoomByID(conn, room.ID)
 	if err != nil {
-		t.Fatalf("getRoomByID after replace: %v", err)
+		t.Fatalf("GetRoomByID after replace: %v", err)
 	}
-	if !r.GuestCanView {
-		t.Fatal("expected guest_can_view true")
+	if !r.GuestCanView || !r.GuestCanWrite {
+		t.Fatal("expected guest_can_view and guest_can_write true")
 	}
 
 	// empty member set clears memberships
-	if err := SetRoomAccess(conn, room.ID, nil, false); err != nil {
+	if err := SetRoomAccess(conn, room.ID, nil, false, false); err != nil {
 		t.Fatalf("SetRoomAccess clear: %v", err)
 	}
 	ids, err = ListRoomMemberIDs(conn, room.ID)
@@ -263,20 +271,6 @@ func TestSetRoomAccess_ReplacesMembersAndGuestFlag(t *testing.T) {
 	if len(ids) != 0 {
 		t.Fatalf("expected empty members, got %v", ids)
 	}
-}
-
-func getRoomByID(conn *sql.DB, id int64) (Room, error) {
-	var r Room
-	var guestCanView int
-	err := conn.QueryRow(
-		`SELECT id, name, created_at, guest_can_view FROM rooms WHERE id = ?`,
-		id,
-	).Scan(&r.ID, &r.Name, &r.CreatedAt, &guestCanView)
-	if err != nil {
-		return Room{}, err
-	}
-	r.GuestCanView = guestCanView != 0
-	return r, nil
 }
 
 func roomNames(rooms []Room) []string {

@@ -37,7 +37,7 @@ func TestGetAndPutRoomAccessHandlers(t *testing.T) {
 
 	path := "/api/rooms/" + strconv.FormatInt(room.ID, 10) + "/access"
 
-	putBody := `{"member_ids":[` + strconv.FormatInt(member.ID, 10) + `],"guest_can_view":true}`
+	putBody := `{"member_ids":[` + strconv.FormatInt(member.ID, 10) + `],"guest_can_view":true,"guest_can_write":true}`
 	putReq := withAuth(httptest.NewRequest(http.MethodPut, path, bytes.NewBufferString(putBody)), admin)
 	putRec := httptest.NewRecorder()
 	mux.ServeHTTP(putRec, putReq)
@@ -55,14 +55,18 @@ func TestGetAndPutRoomAccessHandlers(t *testing.T) {
 	}
 
 	var access struct {
-		MemberIDs    []int64 `json:"member_ids"`
-		GuestCanView bool    `json:"guest_can_view"`
+		MemberIDs     []int64 `json:"member_ids"`
+		GuestCanView  bool    `json:"guest_can_view"`
+		GuestCanWrite bool    `json:"guest_can_write"`
 	}
 	if err := json.Unmarshal(getRec.Body.Bytes(), &access); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	if !access.GuestCanView {
 		t.Error("expected guest_can_view true")
+	}
+	if !access.GuestCanWrite {
+		t.Error("expected guest_can_write true")
 	}
 	if len(access.MemberIDs) != 1 || access.MemberIDs[0] != member.ID {
 		t.Errorf("unexpected member_ids: %+v", access.MemberIDs)
@@ -126,7 +130,7 @@ func TestPutRoomAccessHandler_MemberForbidden(t *testing.T) {
 	mux.HandleFunc("PUT /api/rooms/{roomID}/access", PutRoomAccessHandler(conn))
 
 	path := "/api/rooms/" + strconv.FormatInt(room.ID, 10) + "/access"
-	body := `{"member_ids":[],"guest_can_view":false}`
+	body := `{"member_ids":[],"guest_can_view":false,"guest_can_write":false}`
 	req := withAuth(httptest.NewRequest(http.MethodPut, path, bytes.NewBufferString(body)), member)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
