@@ -26,6 +26,9 @@ func TestCreateAndListRooms(t *testing.T) {
 	if rooms[0].Name != "Genel" || rooms[1].Name != "Dosyalar" {
 		t.Errorf("unexpected room order/names: %+v", rooms)
 	}
+	if rooms[0].GuestCanView || rooms[1].GuestCanView {
+		t.Errorf("expected GuestCanView false by default: %+v", rooms)
+	}
 }
 
 func TestCreateRoom_DuplicateName(t *testing.T) {
