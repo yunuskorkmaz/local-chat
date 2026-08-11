@@ -1,3 +1,5 @@
+# Homelab örneği: harici network + sabit isim.
+# Kullanım: cp .env.example .env && docker compose -f docker-compose.homelab.yml up -d --build
 name: chat
 
 services:
@@ -6,15 +8,12 @@ services:
     container_name: chat
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "${HOST_PORT:-8080}:8080"
+    env_file:
+      - .env
     environment:
-      SESSION_SECRET: "change-me-to-a-long-random-string"
-      BOOTSTRAP_ADMIN: "yunus:changeme"
       PORT: "8080"
       DATA_DIR: "/data"
-      MAX_FILE_SIZE_MB: "300"
-      FILE_RETENTION_DAYS: "30"
-      GOMEMLIMIT: "64MiB"
     volumes:
       - chat-data:/data
     networks:
@@ -24,7 +23,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 5
-      start_period: 10s
+      start_period: 15s
 
 volumes:
   chat-data:
