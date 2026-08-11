@@ -7,22 +7,20 @@ import (
 	"testing"
 )
 
-func TestConfigHandler_ReturnsNames(t *testing.T) {
+func TestConfigHandler_ReturnsGuestLogin(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
 	rec := httptest.NewRecorder()
-	ConfigHandler([]string{"Yunus", "Es"})(rec, req)
+	ConfigHandler()(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rec.Code)
 	}
 
-	var body struct {
-		Names []string `json:"names"`
-	}
+	var body map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if len(body.Names) != 2 || body.Names[0] != "Yunus" {
-		t.Errorf("unexpected names: %v", body.Names)
+	if body["guest_login"] != true {
+		t.Errorf("unexpected config body: %v", body)
 	}
 }
