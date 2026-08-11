@@ -1,10 +1,11 @@
 const roomList = document.getElementById('share-room-list');
 const status = document.getElementById('share-status');
-const name = localStorage.getItem('chatName');
 
 async function init() {
-  if (!name) {
-    status.textContent = 'Önce ana sayfada bir isim seç.';
+  const meRes = await fetch('/api/me');
+  const me = await meRes.json();
+  if (me.role === 'guest') {
+    status.innerHTML = 'Önce giriş yap. <a href="/">Ana sayfa</a>';
     return;
   }
 
@@ -34,7 +35,6 @@ async function sendTo(roomId) {
     const blob = await fileResponse.blob();
     const fileName = fileResponse.headers.get('X-File-Name') || 'paylasilan-dosya';
     const form = new FormData();
-    form.append('sender', name);
     form.append('file', blob, fileName);
     await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', body: form });
     await cache.delete('/shared-file');
@@ -43,7 +43,7 @@ async function sendTo(roomId) {
     await fetch(`/api/rooms/${roomId}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sender: name, content: text }),
+      body: JSON.stringify({ content: text }),
     });
     await cache.delete('/shared-text');
   }

@@ -1,13 +1,19 @@
 const state = {
-  name: localStorage.getItem('chatName') || null,
+  me: { role: 'guest' },
   theme: localStorage.getItem('chatTheme') || null,
   rooms: [],
   currentRoomId: null,
   socket: null,
+  guestMode: false,
+  users: [],
 };
 
-const nameScreen = document.getElementById('name-screen');
-const nameList = document.getElementById('name-list');
+const loginScreen = document.getElementById('login-screen');
+const loginForm = document.getElementById('login-form');
+const loginUsername = document.getElementById('login-username');
+const loginPassword = document.getElementById('login-password');
+const loginError = document.getElementById('login-error');
+const guestContinue = document.getElementById('guest-continue');
 const app = document.getElementById('app');
 const roomList = document.getElementById('room-list');
 const newRoomForm = document.getElementById('new-room-form');
@@ -21,6 +27,19 @@ const backToRooms = document.getElementById('back-to-rooms');
 const themeToggle = document.getElementById('theme-toggle');
 const attachBtn = document.getElementById('attach-btn');
 const fileInput = document.getElementById('file-input');
+const logoutBtn = document.getElementById('logout-btn');
+const adminPanel = document.getElementById('admin-panel');
+const userList = document.getElementById('user-list');
+const createUserForm = document.getElementById('create-user-form');
+const newUsername = document.getElementById('new-username');
+const newPassword = document.getElementById('new-password');
+const newRole = document.getElementById('new-role');
+const roomAccessSection = document.getElementById('room-access-section');
+const roomAccessTitle = document.getElementById('room-access-title');
+const guestCanView = document.getElementById('guest-can-view');
+const memberCheckboxes = document.getElementById('member-checkboxes');
+const saveAccessBtn = document.getElementById('save-access-btn');
+const accessStatus = document.getElementById('access-status');
 
 applyTheme();
 
@@ -28,6 +47,22 @@ function applyTheme() {
   if (state.theme) {
     document.documentElement.setAttribute('data-theme', state.theme);
   }
+}
+
+function isGuest() {
+  return state.me.role === 'guest' || state.guestMode;
+}
+
+function isAdmin() {
+  return state.me.role === 'admin' && !state.guestMode;
+}
+
+function isLoggedIn() {
+  return state.me.role === 'admin' || state.me.role === 'member';
+}
+
+function myName() {
+  return state.me.username || '';
 }
 
 themeToggle.addEventListener('click', () => {
@@ -40,34 +75,89 @@ themeToggle.addEventListener('click', () => {
 });
 
 async function init() {
-  if (!state.name) {
-    const res = await fetch('/api/config');
-    const cfg = await res.json();
-    renderNamePicker(cfg.names);
+  localStorage.removeItem('chatName');
+  const res = await fetch('/api/me');
+  state.me = await res.json();
+  if (state.me.role === 'guest') {
+    showLogin();
     return;
   }
+  state.guestMode = false;
   showApp();
 }
 
-function renderNamePicker(names) {
-  nameList.innerHTML = '';
-  names.forEach((n) => {
-    const btn = document.createElement('button');
-    btn.textContent = n;
-    btn.addEventListener('click', () => {
-      state.name = n;
-      localStorage.setItem('chatName', n);
-      showApp();
-    });
-    nameList.appendChild(btn);
-  });
+function showLogin() {
+  loginScreen.classList.remove('hidden');
+  app.classList.add('hidden');
+  loginError.classList.add('hidden');
+  loginError.textContent = '';
+}
+
+function applyRoleUI() {
+  const guest = isGuest();
+  const admin = isAdmin();
+  const loggedIn = isLoggedIn() && !state.guestMode;
+
+  messageForm.classList.toggle('hidden', guest);
+  attachBtn.classList.toggle('hidden', guest);
+  newRoomForm.classList.toggle('hidden', !admin);
+  adminPanel.classList.toggle('hidden', !admin);
+  logoutBtn.classList.toggle('hidden', !loggedIn);
 }
 
 async function showApp() {
-  nameScreen.classList.add('hidden');
+  loginScreen.classList.add('hidden');
   app.classList.remove('hidden');
+  applyRoleUI();
   await loadRooms();
+  if (isAdmin()) {
+    await loadUsers();
+  }
 }
+
+loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  loginError.classList.add('hidden');
+  const res = await fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: loginUsername.value.trim(),
+      password: loginPassword.value,
+    }),
+  });
+  if (!res.ok) {
+    loginError.textContent = 'Giriş başarısız';
+    loginError.classList.remove('hidden');
+    return;
+  }
+  state.me = await res.json();
+  state.guestMode = false;
+  loginPassword.value = '';
+  showApp();
+});
+
+guestContinue.addEventListener('click', () => {
+  state.me = { role: 'guest' };
+  state.guestMode = true;
+  showApp();
+});
+
+logoutBtn.addEventListener('click', async () => {
+  await fetch('/api/logout', { method: 'POST' });
+  state.currentRoomId = null;
+  if (state.socket) {
+    state.socket.close();
+    state.socket = null;
+  }
+  state.me = { role: 'guest' };
+  state.guestMode = false;
+  state.rooms = [];
+  state.users = [];
+  app.classList.remove('show-chat');
+  chatPanel.classList.add('hidden');
+  showLogin();
+});
 
 async function loadRooms() {
   const res = await fetch('/api/rooms');
@@ -115,6 +205,12 @@ async function openRoom(room) {
   scrollToBottom();
 
   connectSocket(room.id);
+
+  if (isAdmin()) {
+    await loadRoomAccess(room);
+  } else {
+    roomAccessSection.classList.add('hidden');
+  }
 }
 
 backToRooms.addEventListener('click', () => {
@@ -144,31 +240,136 @@ function connectSocket(roomId) {
 
 messageForm.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (isGuest()) return;
   const content = messageInput.value.trim();
   if (!content || !state.currentRoomId) return;
   messageInput.value = '';
   await fetch(`/api/rooms/${state.currentRoomId}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sender: state.name, content }),
+    body: JSON.stringify({ content }),
   });
 });
 
-attachBtn.addEventListener('click', () => fileInput.click());
+attachBtn.addEventListener('click', () => {
+  if (isGuest()) return;
+  fileInput.click();
+});
 
 fileInput.addEventListener('change', async () => {
+  if (isGuest()) return;
   const file = fileInput.files[0];
   if (!file || !state.currentRoomId) return;
   const form = new FormData();
-  form.append('sender', state.name);
   form.append('file', file);
   await fetch(`/api/rooms/${state.currentRoomId}/files`, { method: 'POST', body: form });
   fileInput.value = '';
 });
 
+async function loadUsers() {
+  const res = await fetch('/api/users');
+  if (!res.ok) return;
+  state.users = await res.json();
+  renderUserList();
+}
+
+function renderUserList() {
+  userList.innerHTML = '';
+  state.users.forEach((user) => {
+    const row = document.createElement('div');
+    row.className = 'user-row';
+    const label = document.createElement('span');
+    label.textContent = `${user.username} (${user.role === 'admin' ? 'admin' : 'üye'})`;
+    row.appendChild(label);
+    if (user.id !== state.me.id) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.textContent = 'Sil';
+      del.addEventListener('click', async () => {
+        const res = await fetch(`/api/users/${user.id}`, { method: 'DELETE' });
+        if (res.ok || res.status === 204) {
+          await loadUsers();
+          if (state.currentRoomId) {
+            const room = state.rooms.find((r) => r.id === state.currentRoomId);
+            if (room) await loadRoomAccess(room);
+          }
+        }
+      });
+      row.appendChild(del);
+    }
+    userList.appendChild(row);
+  });
+}
+
+createUserForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const res = await fetch('/api/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: newUsername.value.trim(),
+      password: newPassword.value,
+      role: newRole.value,
+    }),
+  });
+  if (res.ok) {
+    newUsername.value = '';
+    newPassword.value = '';
+    newRole.value = 'member';
+    await loadUsers();
+    if (state.currentRoomId) {
+      const room = state.rooms.find((r) => r.id === state.currentRoomId);
+      if (room) await loadRoomAccess(room);
+    }
+  }
+});
+
+async function loadRoomAccess(room) {
+  roomAccessSection.classList.remove('hidden');
+  roomAccessTitle.textContent = room.name;
+  accessStatus.textContent = '';
+  const res = await fetch(`/api/rooms/${room.id}/access`);
+  if (!res.ok) {
+    roomAccessSection.classList.add('hidden');
+    return;
+  }
+  const access = await res.json();
+  guestCanView.checked = !!access.guest_can_view;
+  const memberSet = new Set(access.member_ids || []);
+  memberCheckboxes.innerHTML = '';
+  state.users
+    .filter((u) => u.role === 'member')
+    .forEach((user) => {
+      const label = document.createElement('label');
+      label.className = 'checkbox-row';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = String(user.id);
+      cb.checked = memberSet.has(user.id);
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(user.username));
+      memberCheckboxes.appendChild(label);
+    });
+}
+
+saveAccessBtn.addEventListener('click', async () => {
+  if (!state.currentRoomId) return;
+  const memberIds = Array.from(memberCheckboxes.querySelectorAll('input[type="checkbox"]:checked'))
+    .map((cb) => Number(cb.value));
+  const res = await fetch(`/api/rooms/${state.currentRoomId}/access`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      member_ids: memberIds,
+      guest_can_view: guestCanView.checked,
+    }),
+  });
+  accessStatus.textContent = res.ok ? 'Kaydedildi' : 'Kaydedilemedi';
+});
+
 function renderMessage(msg) {
   const bubble = document.createElement('div');
-  bubble.className = 'bubble ' + (msg.sender_name === state.name ? 'self' : 'other');
+  bubble.className = 'bubble ' + (msg.sender_name === myName() && myName() ? 'self' : 'other');
 
   const meta = document.createElement('div');
   meta.className = 'meta';
@@ -184,7 +385,7 @@ function renderMessage(msg) {
     link.target = '_blank';
     wrap.appendChild(link);
 
-    if (navigator.share) {
+    if (!isGuest() && navigator.share) {
       const shareBtn = document.createElement('button');
       shareBtn.className = 'share-btn';
       shareBtn.textContent = '↗';
@@ -238,7 +439,7 @@ function scrollToBottom() {
 
 function notify(msg) {
   if (document.visibilityState === 'visible') return;
-  if (msg.sender_name === state.name) return;
+  if (myName() && msg.sender_name === myName()) return;
   if (!('Notification' in window)) return;
   if (Notification.permission === 'granted') {
     new Notification(msg.sender_name, { body: msg.type === 'file' ? '📎 dosya gönderdi' : msg.content });

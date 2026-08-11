@@ -8,10 +8,22 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <div id="name-screen" class="screen">
-    <div class="name-card">
-      <h1>Kimsin?</h1>
-      <div id="name-list" class="name-list"></div>
+  <div id="login-screen" class="screen">
+    <div class="name-card login-card">
+      <h1>Giriş</h1>
+      <form id="login-form" class="login-form">
+        <label>
+          Kullanıcı adı
+          <input id="login-username" type="text" autocomplete="username" required>
+        </label>
+        <label>
+          Şifre
+          <input id="login-password" type="password" autocomplete="current-password" required>
+        </label>
+        <p id="login-error" class="login-error hidden"></p>
+        <button type="submit">Giriş</button>
+      </form>
+      <button id="guest-continue" type="button" class="guest-btn">Misafir olarak devam</button>
     </div>
   </div>
 
@@ -19,13 +31,43 @@
     <aside id="room-panel" class="room-panel">
       <div class="room-panel-header">
         <span>Odalar</span>
-        <button id="theme-toggle" title="Tema değiştir">🌓</button>
+        <div class="header-actions">
+          <button id="theme-toggle" title="Tema değiştir">🌓</button>
+          <button id="logout-btn" class="logout-btn hidden" title="Çıkış">Çıkış</button>
+        </div>
       </div>
       <div id="room-list" class="room-list"></div>
-      <form id="new-room-form" class="new-room-form">
+      <form id="new-room-form" class="new-room-form hidden">
         <input id="new-room-name" type="text" placeholder="Yeni oda adı" required>
         <button type="submit">+</button>
       </form>
+      <details id="admin-panel" class="admin-panel hidden">
+        <summary>Yönetim</summary>
+        <section class="admin-section">
+          <h3>Kullanıcılar</h3>
+          <div id="user-list" class="user-list"></div>
+          <form id="create-user-form" class="create-user-form">
+            <input id="new-username" type="text" placeholder="Kullanıcı adı" required>
+            <input id="new-password" type="password" placeholder="Şifre" required>
+            <select id="new-role">
+              <option value="member">Üye</option>
+              <option value="admin">Admin</option>
+            </select>
+            <button type="submit">Ekle</button>
+          </form>
+        </section>
+        <section id="room-access-section" class="admin-section hidden">
+          <h3>Oda erişimi</h3>
+          <p id="room-access-title" class="admin-hint"></p>
+          <label class="checkbox-row">
+            <input id="guest-can-view" type="checkbox">
+            Misafire açık
+          </label>
+          <div id="member-checkboxes" class="member-checkboxes"></div>
+          <button id="save-access-btn" type="button">Kaydet</button>
+          <p id="access-status" class="admin-hint"></p>
+        </section>
+      </details>
     </aside>
 
     <main id="chat-panel" class="chat-panel hidden">
