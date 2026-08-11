@@ -1,90 +1,93 @@
-# Ev Chat (local-chat)
+# Ev Chat
 
-LAN / homelab için hafif, Docker’da çalışan chat uygulaması.
+Self-hosted real-time chat for your home or small team. One Docker container, no external database, works on a laptop or a small server.
 
-- Çoklu oda, gerçek zamanlı mesaj (WebSocket)
-- Dosya paylaşımı + PWA share target
-- Admin / üye / misafir rolleri ve oda bazlı yetkiler
-- SQLite kalıcılık (`/data` volume)
+**[English](#english)** · **[Türkçe](#turkce)**
 
-Tek binary: Go sunucu + `web/` statik frontend.
+---
 
-## Hızlı başlangıç (Docker)
+<a id="english"></a>
+## English
+
+### Features
+
+- Real-time messaging over WebSocket
+- Multiple rooms with access control
+- File upload and download (size and retention configurable)
+- Installable PWA with share-target support on mobile
+- Roles: **admin**, **member**, and **guest**
+- Light / dark theme
+- Single static binary + embedded web UI
+
+### Quick start
 
 ```bash
 cp .env.example .env
-# .env içindeki SESSION_SECRET ve BOOTSTRAP_ADMIN değerlerini düzenle
+# Edit SESSION_SECRET and BOOTSTRAP_ADMIN in .env
 
 docker compose up -d --build
 ```
 
-Tarayıcı: http://localhost:8080
+Open **http://localhost:8080** and sign in with the bootstrap admin account.
 
-İlk açılışta `BOOTSTRAP_ADMIN` ile tanımlanan admin hesabıyla giriş yap. Kullanıcı oluştuktan sonra `BOOTSTRAP_ADMIN` satırını `.env`’den silebilirsin (yeniden çalıştırınca yok sayılır).
-
-Durdurma:
+Stop:
 
 ```bash
 docker compose down
 ```
 
-Veri volume’de kalır (`chat-data`). Volume’ü de silmek için: `docker compose down -v`.
+Chat data lives in the `chat-data` volume. To wipe everything including messages and files:
 
-## Ortam değişkenleri
+```bash
+docker compose down -v
+```
 
-| Değişken | Zorunlu | Varsayılan | Açıklama |
+### Configuration
+
+Copy `.env.example` to `.env` and adjust as needed.
+
+| Variable | Required | Default | Description |
 |---|---|---|---|
-| `SESSION_SECRET` | Evet | — | Cookie imzası. Uzun, rastgele bir string kullan. |
-| `BOOTSTRAP_ADMIN` | Hayır | — | İlk admin: `kullanici:sifre`. DB’de kullanıcı yoksa bir kez oluşturulur. |
-| `PORT` | Hayır | `8080` | Container içi dinleme portu |
-| `HOST_PORT` | Hayır | `8080` | Host’ta açılacak port (`docker-compose.yml`) |
-| `DATA_DIR` | Hayır | `/data` | SQLite + yüklenen dosyalar |
-| `MAX_FILE_SIZE_MB` | Hayır | `300` | Upload üst limiti (MB) |
-| `FILE_RETENTION_DAYS` | Hayır | `30` | Bu süreden eski dosyalar silinir; metin mesajları kalır |
-| `GOMEMLIMIT` | Hayır | `64MiB` | Go bellek tavanı (homelab için önerilir) |
+| `SESSION_SECRET` | Yes | — | Secret used to sign session cookies. Use a long random string. |
+| `BOOTSTRAP_ADMIN` | No | — | Creates the first admin as `username:password` when the user table is empty. Safe to remove after first login. |
+| `HOST_PORT` | No | `8080` | Port published on the host |
+| `PORT` | No | `8080` | Port the app listens on inside the container |
+| `DATA_DIR` | No | `/data` | Directory for the SQLite database and uploaded files |
+| `MAX_FILE_SIZE_MB` | No | `300` | Maximum upload size in megabytes |
+| `FILE_RETENTION_DAYS` | No | `30` | Uploaded files older than this are deleted; text messages are kept |
+| `GOMEMLIMIT` | No | `64MiB` | Soft memory limit for the Go runtime |
 
-Örnek `.env`:
+Example `.env`:
 
 ```env
-SESSION_SECRET=buraya-uzun-rastgele-bir-deger
-BOOTSTRAP_ADMIN=admin:ilk-sifre
+SESSION_SECRET=replace-with-a-long-random-string
+BOOTSTRAP_ADMIN=admin:your-password
 HOST_PORT=8080
 MAX_FILE_SIZE_MB=300
 FILE_RETENTION_DAYS=30
 GOMEMLIMIT=64MiB
 ```
 
-## Roller (kısa)
+### Roles
 
-| Rol | Giriş | Ne yapar |
+| Role | Sign-in | Capabilities |
 |---|---|---|
-| **admin** | Evet | Tüm odalar, oda oluşturma, kullanıcı yönetimi, oda ACL |
-| **üye** | Evet | Yetkili olduğu odalara yazar (varsayılan: Genel) |
-| **misafir** | Hayır | Oda ayarlarında açılan odaları görür; yazma ayrı açılırsa yazar |
+| **Admin** | Required | All rooms, create rooms, manage users, room permissions |
+| **Member** | Required | Read/write rooms they are allowed into (default: Genel) |
+| **Guest** | Not required | Can open rooms marked for guests; may write only if guest write is enabled |
 
-Admin: **Hesap** → kullanıcılar / şifre. Odaya girince **⚙** → misafir görüntüleme/yazma + üye checklist.
+After login, use **Account** to change your password (admins can also manage users). Open a room and use **⚙** to set member access and guest view/write.
 
-## Docker dosyaları
+### Data & backup
 
-- `Dockerfile` — multi-stage, `CGO_ENABLED=0`, alpine final (~küçük imaj)
-- `docker-compose.yml` — her ortam için genel kurulum (`.env` okur)
-- `docker-compose.homelab.yml` — harici `homelab-net` ağı için örnek (isteğe bağlı)
+Under `DATA_DIR` (Docker volume by default):
 
-Homelab örneği:
+- `chat.db` — rooms, messages, users, permissions
+- `files/` — uploaded files
 
-```bash
-cp .env.example .env
-# düzenle
-docker compose -f docker-compose.homelab.yml up -d --build
-```
+Back up by copying that directory or the Docker volume.
 
-`homelab-net` önceden var olmalı:
-
-```bash
-docker network create homelab-net
-```
-
-## Yerel geliştirme (Go)
+### Development (optional)
 
 ```bash
 go test ./...
@@ -92,15 +95,93 @@ mkdir -p ./data
 SESSION_SECRET=dev-secret BOOTSTRAP_ADMIN=admin:admin DATA_DIR=./data go run ./cmd/server
 ```
 
-## Veri
+---
 
-Volume / `DATA_DIR` altında:
+<a id="turkce"></a>
+## Türkçe
 
-- `chat.db` — odalar, mesajlar, kullanıcılar, ACL
+### Özellikler
+
+- WebSocket ile anlık mesajlaşma
+- Yetki kontrollü çoklu odalar
+- Dosya yükleme / indirme (boyut ve saklama süresi ayarlanabilir)
+- Mobilde kurulabilir PWA ve paylaşım hedefi
+- Roller: **admin**, **üye**, **misafir**
+- Açık / koyu tema
+- Tek statik binary + web arayüzü
+
+### Hızlı başlangıç
+
+```bash
+cp .env.example .env
+# .env içinde SESSION_SECRET ve BOOTSTRAP_ADMIN değerlerini düzenle
+
+docker compose up -d --build
+```
+
+**http://localhost:8080** adresini aç ve bootstrap admin hesabıyla giriş yap.
+
+Durdurmak için:
+
+```bash
+docker compose down
+```
+
+Veriler `chat-data` volume’ünde kalır. Mesajlar ve dosyalar dahil her şeyi silmek için:
+
+```bash
+docker compose down -v
+```
+
+### Yapılandırma
+
+`.env.example` dosyasını `.env` olarak kopyalayıp ihtiyaçlarına göre düzenle.
+
+| Değişken | Zorunlu | Varsayılan | Açıklama |
+|---|---|---|---|
+| `SESSION_SECRET` | Evet | — | Oturum çerezlerini imzalamak için gizli anahtar. Uzun ve rastgele olmalı. |
+| `BOOTSTRAP_ADMIN` | Hayır | — | Kullanıcı yokken ilk admin’i `kullanici:sifre` formatında oluşturur. İlk girişten sonra kaldırabilirsin. |
+| `HOST_PORT` | Hayır | `8080` | Makinede açılacak port |
+| `PORT` | Hayır | `8080` | Container içinde dinlenen port |
+| `DATA_DIR` | Hayır | `/data` | SQLite ve yüklenen dosyaların dizini |
+| `MAX_FILE_SIZE_MB` | Hayır | `300` | Maksimum dosya boyutu (MB) |
+| `FILE_RETENTION_DAYS` | Hayır | `30` | Bu süreden eski dosyalar silinir; metin mesajları saklanır |
+| `GOMEMLIMIT` | Hayır | `64MiB` | Go çalışma zamanı bellek limiti |
+
+Örnek `.env`:
+
+```env
+SESSION_SECRET=buraya-uzun-rastgele-bir-deger
+BOOTSTRAP_ADMIN=admin:sifren
+HOST_PORT=8080
+MAX_FILE_SIZE_MB=300
+FILE_RETENTION_DAYS=30
+GOMEMLIMIT=64MiB
+```
+
+### Roller
+
+| Rol | Giriş | Yetkiler |
+|---|---|---|
+| **Admin** | Gerekli | Tüm odalar, oda oluşturma, kullanıcı yönetimi, oda yetkileri |
+| **Üye** | Gerekli | İzin verilen odalara okuma/yazma (varsayılan: Genel) |
+| **Misafir** | Gerekmez | Misafire açılan odaları görür; yazma ayrı açılırsa yazar |
+
+Girişten sonra **Hesap** ile şifreni değiştirebilirsin (admin kullanıcı da ekler). Odaya girip **⚙** ile üye erişimini ve misafir görüntüleme/yazma ayarlarını yönet.
+
+### Veri ve yedekleme
+
+`DATA_DIR` altında (Docker’da varsayılan olarak volume):
+
+- `chat.db` — odalar, mesajlar, kullanıcılar, yetkiler
 - `files/` — yüklenen dosyalar
 
-Yedeklemek için bu dizini (veya Docker volume’ü) kopyalaman yeterli.
+Yedek için bu dizini veya Docker volume’ünü kopyalaman yeterli.
 
-## Sağlık kontrolü
+### Geliştirme (isteğe bağlı)
 
-Compose healthcheck: `GET /api/me` (misafir için de 200 döner).
+```bash
+go test ./...
+mkdir -p ./data
+SESSION_SECRET=dev-secret BOOTSTRAP_ADMIN=admin:admin DATA_DIR=./data go run ./cmd/server
+```
