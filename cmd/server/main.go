@@ -32,7 +32,7 @@ func main() {
 	go cleanup.Run(conn, cfg.RetentionDays, time.Hour, stop)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/config", api.ConfigHandler(cfg.Names))
+	mux.HandleFunc("GET /api/config", api.ConfigHandler())
 	mux.HandleFunc("GET /api/rooms", api.ListRoomsHandler(conn))
 	mux.HandleFunc("POST /api/rooms", api.CreateRoomHandler(conn))
 	mux.HandleFunc("GET /api/rooms/{roomID}/messages", api.ListMessagesHandler(conn))
