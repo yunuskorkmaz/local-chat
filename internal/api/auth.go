@@ -92,3 +92,30 @@ func MeHandler() http.HandlerFunc {
 		})
 	}
 }
+
+// ChangePasswordHandler lets any logged-in user change their own password.
+func ChangePasswordHandler(conn *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a := auth.FromContext(r.Context())
+		if a.Role == "guest" || a.Role == "" || a.UserID == 0 {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Password string `json:"password"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+		if body.Password == "" {
+			http.Error(w, "password is required", http.StatusBadRequest)
+			return
+		}
+		if err := db.UpdateUserPassword(conn, a.UserID, body.Password); err != nil {
+			http.Error(w, "failed to update password", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}
+}

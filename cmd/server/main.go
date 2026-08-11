@@ -48,6 +48,7 @@ func main() {
 	mux.HandleFunc("POST /api/login", api.LoginHandler(conn, cfg.SessionSecret))
 	mux.HandleFunc("POST /api/logout", api.LogoutHandler())
 	mux.HandleFunc("GET /api/me", api.MeHandler())
+	mux.HandleFunc("POST /api/me/password", api.ChangePasswordHandler(conn))
 	mux.HandleFunc("GET /api/rooms", api.ListRoomsHandler(conn))
 	mux.HandleFunc("POST /api/rooms", api.CreateRoomHandler(conn))
 	mux.HandleFunc("GET /api/rooms/{roomID}/access", api.GetRoomAccessHandler(conn))

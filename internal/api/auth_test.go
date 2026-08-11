@@ -165,6 +165,40 @@ func TestMeHandler_LoggedIn(t *testing.T) {
 	}
 }
 
+func TestChangePasswordHandler_OwnPassword(t *testing.T) {
+	conn := setupAuthDB(t)
+	user, err := db.GetUserByUsername(conn, "alice")
+	if err != nil {
+		t.Fatalf("GetUserByUsername: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/me/password", bytes.NewBufferString(`{"password":"yeni"}`))
+	req = withAuth(req, user)
+	rec := httptest.NewRecorder()
+	ChangePasswordHandler(conn)(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"username":"alice","password":"yeni"}`))
+	loginRec := httptest.NewRecorder()
+	LoginHandler(conn, testSecret)(loginRec, loginReq)
+	if loginRec.Code != http.StatusOK {
+		t.Fatalf("login with new password failed: %d", loginRec.Code)
+	}
+}
+
+func TestChangePasswordHandler_GuestForbidden(t *testing.T) {
+	conn := setupAuthDB(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/me/password", bytes.NewBufferString(`{"password":"x"}`))
+	rec := httptest.NewRecorder()
+	ChangePasswordHandler(conn)(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+}
+
 func TestMiddleware_InvalidCookieUsesGuest(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
 	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "not-a-valid-session"})
