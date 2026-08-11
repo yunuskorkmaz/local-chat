@@ -50,7 +50,10 @@
     <main id="chat-panel" class="chat-panel hidden">
       <div class="chat-header">
         <button id="back-to-rooms" class="back-btn" type="button">←</button>
-        <span id="current-room-name"></span>
+        <div class="chat-header-title">
+          <span id="current-room-name"></span>
+          <button id="room-settings-btn" class="room-settings-btn hidden" type="button" title="Oda ayarları">⚙</button>
+        </div>
       </div>
       <div id="message-list" class="message-list"></div>
       <form id="message-form" class="message-form">
@@ -70,10 +73,9 @@
         <button type="button" class="icon-btn" data-close-modal aria-label="Kapat">×</button>
       </div>
 
-      <div class="tab-bar" role="tablist" aria-label="Hesap bölümleri">
+      <div id="account-tab-bar" class="tab-bar" role="tablist" aria-label="Hesap bölümleri">
         <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="password" id="tab-password">Şifre</button>
         <button type="button" class="tab-btn admin-tab hidden" role="tab" aria-selected="false" data-tab="users" id="tab-users">Kullanıcılar</button>
-        <button type="button" class="tab-btn admin-tab hidden" role="tab" aria-selected="false" data-tab="access" id="tab-access">Oda erişimi</button>
       </div>
 
       <section id="tab-panel-password" class="tab-panel" role="tabpanel" data-tab-panel="password">
@@ -117,18 +119,25 @@
           <button type="submit">Kullanıcı ekle</button>
         </form>
       </section>
+    </div>
+  </div>
 
-      <section id="tab-panel-access" class="tab-panel hidden" role="tabpanel" data-tab-panel="access" hidden>
-        <p id="room-access-title" class="section-hint">Bir oda seçince üye listesi burada görünür.</p>
-        <label class="toggle-row">
-          <input id="guest-can-view" type="checkbox">
-          <span>Misafire açık (salt okuma)</span>
-        </label>
-        <div class="access-members-label">Yazma yetkisi olan üyeler</div>
-        <div id="member-checkboxes" class="member-checkboxes"></div>
-        <p id="access-status" class="form-status hidden"></p>
-        <button id="save-access-btn" type="button" class="primary-btn">Erişimi kaydet</button>
-      </section>
+  <div id="room-settings-modal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close-room-settings></div>
+    <div class="modal-card" role="dialog" aria-labelledby="room-settings-title">
+      <div class="modal-header">
+        <h2 id="room-settings-title">Oda ayarları</h2>
+        <button type="button" class="icon-btn" data-close-room-settings aria-label="Kapat">×</button>
+      </div>
+      <p id="room-access-title" class="section-hint"></p>
+      <label class="toggle-row">
+        <input id="guest-can-view" type="checkbox">
+        <span>Misafire açık (salt okuma)</span>
+      </label>
+      <div class="access-members-label">Yazma yetkisi olan üyeler</div>
+      <div id="member-checkboxes" class="member-checkboxes"></div>
+      <p id="access-status" class="form-status hidden"></p>
+      <button id="save-access-btn" type="button" class="primary-btn">Erişimi kaydet</button>
     </div>
   </div>
 
