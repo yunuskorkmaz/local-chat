@@ -1,0 +1,34 @@
+name: chat
+
+services:
+  chat:
+    build: .
+    container_name: chat
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      SESSION_SECRET: "change-me-to-a-long-random-string"
+      BOOTSTRAP_ADMIN: "yunus:changeme"
+      PORT: "8080"
+      DATA_DIR: "/data"
+      MAX_FILE_SIZE_MB: "300"
+      FILE_RETENTION_DAYS: "30"
+      GOMEMLIMIT: "64MiB"
+    volumes:
+      - chat-data:/data
+    networks:
+      - homelab-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/me"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  chat-data:
+
+networks:
+  homelab-net:
+    external: true
