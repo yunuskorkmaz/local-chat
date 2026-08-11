@@ -44,3 +44,28 @@ func ListRooms(conn *sql.DB) ([]Room, error) {
 	}
 	return rooms, rows.Err()
 }
+
+func GetRoomByName(conn *sql.DB, name string) (Room, error) {
+	var r Room
+	var guestCanView int
+	err := conn.QueryRow(
+		`SELECT id, name, created_at, guest_can_view FROM rooms WHERE name = ?`,
+		name,
+	).Scan(&r.ID, &r.Name, &r.CreatedAt, &guestCanView)
+	if err != nil {
+		return Room{}, err
+	}
+	r.GuestCanView = guestCanView != 0
+	return r, nil
+}
+
+func EnsureGenel(conn *sql.DB) (Room, error) {
+	r, err := GetRoomByName(conn, "Genel")
+	if err == nil {
+		return r, nil
+	}
+	if err != sql.ErrNoRows {
+		return Room{}, err
+	}
+	return CreateRoom(conn, "Genel")
+}
