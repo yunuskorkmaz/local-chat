@@ -1,5 +1,7 @@
 .superpowers/
 /data/
 *.db
-
 server.exe
+*.exe
+.env
+.env.local
