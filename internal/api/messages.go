@@ -106,7 +106,12 @@ func CreateMessageHandler(conn *sql.DB, hub *ws.Hub) http.HandlerFunc {
 			return
 		}
 
-		msg, err := db.InsertTextMessage(conn, roomID, ac.Username, req.Content)
+		sender := ac.Username
+		if ac.Role == "guest" || sender == "" {
+			sender = "Misafir"
+		}
+
+		msg, err := db.InsertTextMessage(conn, roomID, sender, req.Content)
 		if err != nil {
 			http.Error(w, "failed to save message", http.StatusInternalServerError)
 			return

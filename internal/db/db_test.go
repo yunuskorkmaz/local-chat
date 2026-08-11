@@ -29,6 +29,13 @@ func TestOpen_CreatesSchema(t *testing.T) {
 	if !has {
 		t.Fatal("expected rooms.guest_can_view column to exist")
 	}
+	hasWrite, err := columnExists(conn, "rooms", "guest_can_write")
+	if err != nil {
+		t.Fatalf("check guest_can_write: %v", err)
+	}
+	if !hasWrite {
+		t.Fatal("expected rooms.guest_can_write column to exist")
+	}
 }
 
 func TestMigrate_AddsGuestCanViewToLegacyRooms(t *testing.T) {

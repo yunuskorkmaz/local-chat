@@ -49,6 +49,7 @@ const newOwnPassword2 = document.getElementById('new-own-password2');
 const passwordStatus = document.getElementById('password-status');
 const roomAccessTitle = document.getElementById('room-access-title');
 const guestCanView = document.getElementById('guest-can-view');
+const guestCanWrite = document.getElementById('guest-can-write');
 const memberCheckboxes = document.getElementById('member-checkboxes');
 const saveAccessBtn = document.getElementById('save-access-btn');
 const accessStatus = document.getElementById('access-status');
@@ -75,6 +76,7 @@ function isLoggedIn() {
 }
 
 function myName() {
+  if (isGuest()) return 'Misafir';
   return state.me.username || '';
 }
 
@@ -119,13 +121,23 @@ function showLogin() {
   setStatus(loginError, '', null);
 }
 
+function canWriteInCurrentRoom() {
+  if (isAdmin() || (isLoggedIn() && state.me.role === 'member')) {
+    return true; // member write gated by room visibility already
+  }
+  if (!isGuest()) return false;
+  const room = state.rooms.find((r) => r.id === state.currentRoomId);
+  return !!(room && room.guest_can_write);
+}
+
 function applyRoleUI() {
   const guest = isGuest();
   const admin = isAdmin();
   const loggedIn = isLoggedIn();
+  const canWrite = !guest || canWriteInCurrentRoom();
 
-  messageForm.classList.toggle('hidden', guest);
-  attachBtn.classList.toggle('hidden', guest);
+  messageForm.classList.toggle('hidden', !canWrite);
+  attachBtn.classList.toggle('hidden', !canWrite);
   newRoomForm.classList.toggle('hidden', !admin);
   logoutBtn.classList.toggle('hidden', !loggedIn);
   accountBtn.classList.toggle('hidden', !loggedIn);
@@ -136,6 +148,9 @@ function applyRoleUI() {
   if (loggedIn) {
     whoami.classList.remove('hidden');
     whoami.textContent = state.me.username + (admin ? ' · admin' : '');
+  } else if (guest) {
+    whoami.classList.remove('hidden');
+    whoami.textContent = 'Misafir';
   } else {
     whoami.classList.add('hidden');
     whoami.textContent = '';
@@ -360,7 +375,7 @@ function connectSocket(roomId) {
 
 messageForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (isGuest()) return;
+  if (!canWriteInCurrentRoom()) return;
   const content = messageInput.value.trim();
   if (!content || !state.currentRoomId) return;
   messageInput.value = '';
@@ -372,12 +387,12 @@ messageForm.addEventListener('submit', async (e) => {
 });
 
 attachBtn.addEventListener('click', () => {
-  if (isGuest()) return;
+  if (!canWriteInCurrentRoom()) return;
   fileInput.click();
 });
 
 fileInput.addEventListener('change', async () => {
-  if (isGuest()) return;
+  if (!canWriteInCurrentRoom()) return;
   const file = fileInput.files[0];
   if (!file || !state.currentRoomId) return;
   const form = new FormData();
@@ -499,6 +514,7 @@ async function loadRoomAccess(room) {
   if (!res.ok) return;
   const access = await res.json();
   guestCanView.checked = !!access.guest_can_view;
+  guestCanWrite.checked = !!access.guest_can_write;
   const memberSet = new Set(access.member_ids || []);
   memberCheckboxes.innerHTML = '';
   const members = state.users.filter((u) => u.role === 'member');
@@ -531,9 +547,14 @@ saveAccessBtn.addEventListener('click', async () => {
     body: JSON.stringify({
       member_ids: memberIds,
       guest_can_view: guestCanView.checked,
+      guest_can_write: guestCanWrite.checked,
     }),
   });
   setStatus(accessStatus, res.ok ? 'Erişim kaydedildi' : 'Kaydedilemedi', res.ok ? 'ok' : 'error');
+  if (res.ok) {
+    await loadRooms();
+    applyRoleUI();
+  }
 });
 
 function renderMessage(msg) {
@@ -554,7 +575,7 @@ function renderMessage(msg) {
     link.target = '_blank';
     wrap.appendChild(link);
 
-    if (!isGuest() && navigator.share) {
+    if (canWriteInCurrentRoom() && navigator.share) {
       const shareBtn = document.createElement('button');
       shareBtn.className = 'share-btn';
       shareBtn.textContent = '↗';

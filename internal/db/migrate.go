@@ -6,13 +6,16 @@ import (
 )
 
 func migrate(conn *sql.DB) error {
-	hasGuestCanView, err := columnExists(conn, "rooms", "guest_can_view")
-	if err != nil {
-		return fmt.Errorf("check guest_can_view: %w", err)
-	}
-	if !hasGuestCanView {
-		if _, err := conn.Exec(`ALTER TABLE rooms ADD COLUMN guest_can_view INTEGER NOT NULL DEFAULT 0`); err != nil {
-			return fmt.Errorf("add guest_can_view: %w", err)
+	for _, col := range []string{"guest_can_view", "guest_can_write"} {
+		has, err := columnExists(conn, "rooms", col)
+		if err != nil {
+			return fmt.Errorf("check %s: %w", col, err)
+		}
+		if !has {
+			stmt := fmt.Sprintf(`ALTER TABLE rooms ADD COLUMN %s INTEGER NOT NULL DEFAULT 0`, col)
+			if _, err := conn.Exec(stmt); err != nil {
+				return fmt.Errorf("add %s: %w", col, err)
+			}
 		}
 	}
 	return nil

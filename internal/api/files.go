@@ -88,7 +88,11 @@ func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeByt
 			return
 		}
 
-		msg, err := db.InsertFileMessage(conn, roomID, ac.Username, fileRecord.ID)
+		sender := ac.Username
+		if ac.Role == "guest" || sender == "" {
+			sender = "Misafir"
+		}
+		msg, err := db.InsertFileMessage(conn, roomID, sender, fileRecord.ID)
 		if err != nil {
 			if rmErr := os.Remove(storedPath); rmErr != nil {
 				log.Printf("failed to remove orphaned file %q: %v", storedPath, rmErr)

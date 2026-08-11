@@ -6,10 +6,11 @@ import (
 )
 
 type Room struct {
-	ID           int64
-	Name         string
-	CreatedAt    int64
-	GuestCanView bool
+	ID            int64
+	Name          string
+	CreatedAt     int64
+	GuestCanView  bool
+	GuestCanWrite bool
 }
 
 func CreateRoom(conn *sql.DB, name string) (Room, error) {
@@ -22,11 +23,25 @@ func CreateRoom(conn *sql.DB, name string) (Room, error) {
 	if err != nil {
 		return Room{}, err
 	}
-	return Room{ID: id, Name: name, CreatedAt: now, GuestCanView: false}, nil
+	return Room{ID: id, Name: name, CreatedAt: now}, nil
 }
 
+func scanRoom(scanner interface{ Scan(dest ...any) error }) (Room, error) {
+	var r Room
+	var guestCanView, guestCanWrite int
+	err := scanner.Scan(&r.ID, &r.Name, &r.CreatedAt, &guestCanView, &guestCanWrite)
+	if err != nil {
+		return Room{}, err
+	}
+	r.GuestCanView = guestCanView != 0
+	r.GuestCanWrite = guestCanWrite != 0
+	return r, nil
+}
+
+const roomSelectCols = `id, name, created_at, guest_can_view, guest_can_write`
+
 func ListRooms(conn *sql.DB) ([]Room, error) {
-	rows, err := conn.Query("SELECT id, name, created_at, guest_can_view FROM rooms ORDER BY created_at ASC")
+	rows, err := conn.Query(`SELECT ` + roomSelectCols + ` FROM rooms ORDER BY created_at ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -34,29 +49,21 @@ func ListRooms(conn *sql.DB) ([]Room, error) {
 
 	var rooms []Room
 	for rows.Next() {
-		var r Room
-		var guestCanView int
-		if err := rows.Scan(&r.ID, &r.Name, &r.CreatedAt, &guestCanView); err != nil {
+		r, err := scanRoom(rows)
+		if err != nil {
 			return nil, err
 		}
-		r.GuestCanView = guestCanView != 0
 		rooms = append(rooms, r)
 	}
 	return rooms, rows.Err()
 }
 
 func GetRoomByName(conn *sql.DB, name string) (Room, error) {
-	var r Room
-	var guestCanView int
-	err := conn.QueryRow(
-		`SELECT id, name, created_at, guest_can_view FROM rooms WHERE name = ?`,
-		name,
-	).Scan(&r.ID, &r.Name, &r.CreatedAt, &guestCanView)
-	if err != nil {
-		return Room{}, err
-	}
-	r.GuestCanView = guestCanView != 0
-	return r, nil
+	return scanRoom(conn.QueryRow(`SELECT `+roomSelectCols+` FROM rooms WHERE name = ?`, name))
+}
+
+func GetRoomByID(conn *sql.DB, id int64) (Room, error) {
+	return scanRoom(conn.QueryRow(`SELECT `+roomSelectCols+` FROM rooms WHERE id = ?`, id))
 }
 
 func EnsureGenel(conn *sql.DB) (Room, error) {
