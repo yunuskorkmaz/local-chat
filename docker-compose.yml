@@ -6,7 +6,8 @@ services:
     ports:
       - "8080:8080"
     environment:
-      NAMES: "Yunus,Es"
+      SESSION_SECRET: "change-me-to-a-long-random-string"
+      BOOTSTRAP_ADMIN: "yunus:changeme"
       PORT: "8080"
       DATA_DIR: "/data"
       MAX_FILE_SIZE_MB: "300"
