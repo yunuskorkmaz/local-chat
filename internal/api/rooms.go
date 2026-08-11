@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"local-chat/internal/auth"
@@ -76,6 +77,84 @@ func CreateRoomHandler(conn *sql.DB) http.HandlerFunc {
 			Name:         room.Name,
 			CreatedAt:    room.CreatedAt,
 			GuestCanView: room.GuestCanView,
+		})
+	}
+}
+
+type roomAccessResponse struct {
+	MemberIDs    []int64 `json:"member_ids"`
+	GuestCanView bool    `json:"guest_can_view"`
+}
+
+type putRoomAccessRequest struct {
+	MemberIDs    []int64 `json:"member_ids"`
+	GuestCanView bool    `json:"guest_can_view"`
+}
+
+func GetRoomAccessHandler(conn *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := requireAdmin(w, r); !ok {
+			return
+		}
+		roomID, err := strconv.ParseInt(r.PathValue("roomID"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid room id", http.StatusBadRequest)
+			return
+		}
+		var guestCanView int
+		err = conn.QueryRow(`SELECT guest_can_view FROM rooms WHERE id = ?`, roomID).Scan(&guestCanView)
+		if err == sql.ErrNoRows {
+			http.Error(w, "room not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			http.Error(w, "failed to get room access", http.StatusInternalServerError)
+			return
+		}
+		memberIDs, err := db.ListRoomMemberIDs(conn, roomID)
+		if err != nil {
+			http.Error(w, "failed to list room members", http.StatusInternalServerError)
+			return
+		}
+		if memberIDs == nil {
+			memberIDs = []int64{}
+		}
+		writeJSON(w, http.StatusOK, roomAccessResponse{
+			MemberIDs:    memberIDs,
+			GuestCanView: guestCanView != 0,
+		})
+	}
+}
+
+func PutRoomAccessHandler(conn *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := requireAdmin(w, r); !ok {
+			return
+		}
+		roomID, err := strconv.ParseInt(r.PathValue("roomID"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid room id", http.StatusBadRequest)
+			return
+		}
+		var req putRoomAccessRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+		if req.MemberIDs == nil {
+			req.MemberIDs = []int64{}
+		}
+		if err := db.SetRoomAccess(conn, roomID, req.MemberIDs, req.GuestCanView); err != nil {
+			if err == sql.ErrNoRows {
+				http.Error(w, "room not found", http.StatusNotFound)
+				return
+			}
+			http.Error(w, "failed to set room access", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, roomAccessResponse{
+			MemberIDs:    req.MemberIDs,
+			GuestCanView: req.GuestCanView,
 		})
 	}
 }
