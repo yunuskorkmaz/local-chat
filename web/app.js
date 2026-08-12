@@ -820,7 +820,10 @@ if ('Notification' in window && Notification.permission === 'default') {
 
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // The version query also defeats proxies that cache .js aggressively and
+  // would otherwise pin the app to an old service worker.
+  const version = document.querySelector('meta[name="asset-version"]')?.content || 'dev';
+  navigator.serviceWorker.register(`/sw.js?v=${version}`).catch(() => {});
   // Pick up a new build immediately, but never on the very first install.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (hadController) location.reload();
