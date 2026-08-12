@@ -68,6 +68,20 @@ func GetUserByUsername(conn *sql.DB, username string) (User, error) {
 	return u, nil
 }
 
+// UsernameExists reports whether an account uses the given name, ignoring case
+// so guests cannot impersonate a member by changing capitalisation.
+func UsernameExists(conn *sql.DB, username string) (bool, error) {
+	var n int
+	err := conn.QueryRow(
+		`SELECT COUNT(*) FROM users WHERE LOWER(username) = LOWER(?)`,
+		username,
+	).Scan(&n)
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 func GetUserByID(conn *sql.DB, id int64) (User, error) {
 	var u User
 	err := conn.QueryRow(

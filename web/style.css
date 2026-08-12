@@ -218,6 +218,11 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .bubble .file-link { display: flex; align-items: center; gap: 0.5rem; }
 .bubble .share-btn { background: none; border: none; cursor: pointer; font-size: 1rem; color: inherit; }
 
+.send-error {
+  margin: 0; padding: 0.5rem 0.9rem; font-size: 0.85rem;
+  color: var(--danger); background: var(--bubble-other); text-align: center;
+}
+
 .message-form { display: flex; gap: 0.5rem; padding: 0.75rem; border-top: 1px solid var(--border); }
 .message-form input[type="text"] {
   flex: 1; padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border);

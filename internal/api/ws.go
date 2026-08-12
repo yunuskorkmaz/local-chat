@@ -14,6 +14,8 @@ import (
 	"local-chat/internal/ws"
 )
 
+const writeTimeout = 10 * time.Second
+
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
@@ -52,7 +54,7 @@ func WSHandler(hub *ws.Hub, dbConn *sql.DB) http.HandlerFunc {
 			return nil
 		})
 
-		client := &ws.Client{Send: make(chan []byte, 16)}
+		client := &ws.Client{Send: make(chan []byte, 64)}
 		hub.Register(roomID, client)
 		defer hub.Unregister(roomID, client)
 
@@ -88,10 +90,14 @@ func writePump(conn *websocket.Conn, client *ws.Client, done <-chan struct{}) {
 			if !ok {
 				return
 			}
+			// Without a deadline a half-open connection blocks this pump
+			// forever and the hub silently drops the client's messages.
+			conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 			if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
 				return
 			}
 		case <-ticker.C:
+			conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 			if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
 			}

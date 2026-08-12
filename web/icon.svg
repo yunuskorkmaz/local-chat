@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="24" fill="#2563eb"/><text x="64" y="82" font-size="64" text-anchor="middle" fill="#fff" font-family="system-ui, sans-serif">💬</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="28" fill="#2563eb"/>
+  <path d="M20 44a14 14 0 0 1 14-14h60a14 14 0 0 1 14 14v34a14 14 0 0 1-14 14H62l-20 16V92h-8a14 14 0 0 1-14-14z" fill="#ffffff"/>
+  <circle cx="48" cy="61" r="6" fill="#2563eb"/>
+  <circle cx="66" cy="61" r="6" fill="#2563eb"/>
+  <circle cx="84" cy="61" r="6" fill="#2563eb"/>
+</svg>
