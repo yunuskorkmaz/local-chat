@@ -6,7 +6,18 @@ const state = {
   socket: null,
   guestMode: false,
   users: [],
+  guestName: localStorage.getItem('chatGuestName') || '',
+  seenMessageIds: new Set(),
+  socketGeneration: 0,
+  reconnectTimer: null,
+  reconnectAttempt: 0,
+  roomLoadToken: 0,
+  initialLoadPending: false,
+  pendingMessages: [],
 };
+
+const GUEST_ADJECTIVES = ['Mavi', 'Yeşil', 'Mor', 'Turuncu', 'Gümüş', 'Altın', 'Kırmızı', 'Pembe', 'Lacivert', 'Bakır'];
+const GUEST_ANIMALS = ['Kedi', 'Kunduz', 'Baykuş', 'Tilki', 'Panda', 'Ceylan', 'Şahin', 'Balina', 'Zürafa', 'Kirpi'];
 
 const loginScreen = document.getElementById('login-screen');
 const loginForm = document.getElementById('login-form');
@@ -28,6 +39,7 @@ const chatPanel = document.getElementById('chat-panel');
 const messageList = document.getElementById('message-list');
 const messageForm = document.getElementById('message-form');
 const messageInput = document.getElementById('message-input');
+const sendError = document.getElementById('send-error');
 const currentRoomName = document.getElementById('current-room-name');
 const backToRooms = document.getElementById('back-to-rooms');
 const themeToggle = document.getElementById('theme-toggle');
@@ -75,8 +87,21 @@ function isLoggedIn() {
   return (state.me.role === 'admin' || state.me.role === 'member') && !state.guestMode;
 }
 
+// Guests keep a stable nickname in localStorage so the same device always
+// shows up under the same name across visits.
+function guestName() {
+  if (!state.guestName) {
+    const adjective = GUEST_ADJECTIVES[Math.floor(Math.random() * GUEST_ADJECTIVES.length)];
+    const animal = GUEST_ANIMALS[Math.floor(Math.random() * GUEST_ANIMALS.length)];
+    const suffix = Math.floor(Math.random() * 90) + 10;
+    state.guestName = `${adjective} ${animal} ${suffix}`;
+    localStorage.setItem('chatGuestName', state.guestName);
+  }
+  return state.guestName;
+}
+
 function myName() {
-  if (isGuest()) return 'Misafir';
+  if (isGuest()) return guestName();
   return state.me.username || '';
 }
 
@@ -150,7 +175,7 @@ function applyRoleUI() {
     whoami.textContent = state.me.username + (admin ? ' · admin' : '');
   } else if (guest) {
     whoami.classList.remove('hidden');
-    whoami.textContent = 'Misafir';
+    whoami.textContent = guestName() + ' · misafir';
   } else {
     whoami.classList.add('hidden');
     whoami.textContent = '';
@@ -254,16 +279,15 @@ loginForm.addEventListener('submit', async (e) => {
 guestContinue.addEventListener('click', () => {
   state.me = { role: 'guest' };
   state.guestMode = true;
+  guestName();
   showApp();
 });
 
 logoutBtn.addEventListener('click', async () => {
   await fetch('/api/logout', { method: 'POST' });
   state.currentRoomId = null;
-  if (state.socket) {
-    state.socket.close();
-    state.socket = null;
-  }
+  disconnectSocket();
+  state.seenMessageIds.clear();
   state.me = { role: 'guest' };
   state.guestMode = false;
   state.rooms = [];
@@ -335,55 +359,171 @@ async function openRoom(room) {
   applyRoleUI();
   renderRoomList();
 
-  const res = await fetch(`/api/rooms/${room.id}/messages`);
-  const messages = await res.json();
-  messageList.innerHTML = '';
-  messages.forEach(renderMessage);
-  scrollToBottom();
-
+  state.pendingMessages = [];
   connectSocket(room.id);
+  await loadMessages(room.id, { replace: true });
 
   if (isAdmin() && !roomSettingsModal.classList.contains('hidden')) {
     await loadRoomAccess(room);
   }
 }
 
+// Fetching is guarded by a token so a slow response for a previously opened
+// room can never overwrite the room the user is looking at now.
+async function loadMessages(roomId, { replace }) {
+  const token = ++state.roomLoadToken;
+  if (replace) state.initialLoadPending = true;
+  let messages;
+  try {
+    const res = await fetch(`/api/rooms/${roomId}/messages`);
+    if (!res.ok) return;
+    messages = await res.json();
+  } catch {
+    return;
+  } finally {
+    if (replace && token === state.roomLoadToken) {
+      state.initialLoadPending = false;
+      if (!messages) flushPendingMessages(roomId);
+    }
+  }
+  if (token !== state.roomLoadToken || state.currentRoomId !== roomId) return;
+
+  if (replace) {
+    messageList.innerHTML = '';
+    state.seenMessageIds.clear();
+  }
+  const atBottom = isScrolledToBottom();
+  let rendered = messages.reduce((count, msg) => count + (renderMessage(msg) ? 1 : 0), 0);
+  if (replace) rendered += flushPendingMessages(roomId);
+  if (replace || (rendered > 0 && atBottom)) scrollToBottom();
+}
+
+// Broadcasts that land while the history is loading would otherwise be wiped
+// by the redraw, so they are buffered and appended afterwards.
+function flushPendingMessages(roomId) {
+  return state.pendingMessages
+    .splice(0)
+    .filter((msg) => msg.room_id === roomId)
+    .reduce((count, msg) => count + (renderMessage(msg) ? 1 : 0), 0);
+}
+
 backToRooms.addEventListener('click', () => {
   app.classList.remove('show-chat');
 });
 
-function connectSocket(roomId) {
+function disconnectSocket() {
+  state.socketGeneration += 1;
+  clearTimeout(state.reconnectTimer);
+  state.reconnectTimer = null;
   if (state.socket) {
     state.socket.close();
+    state.socket = null;
   }
+}
+
+// Every connection carries a generation number: handlers from an old socket
+// (e.g. one closed while switching rooms) are ignored instead of scheduling
+// reconnects that would fight with the current socket.
+function connectSocket(roomId) {
+  disconnectSocket();
+  const generation = state.socketGeneration;
   const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
-  state.socket = new WebSocket(`${protocol}://${location.host}/ws/rooms/${roomId}`);
-  state.socket.addEventListener('message', (event) => {
-    const msg = JSON.parse(event.data);
-    renderMessage(msg);
-    scrollToBottom();
+  let socket;
+  try {
+    socket = new WebSocket(`${protocol}://${location.host}/ws/rooms/${roomId}`);
+  } catch {
+    scheduleReconnect(roomId, generation);
+    return;
+  }
+  state.socket = socket;
+
+  socket.addEventListener('open', () => {
+    if (generation !== state.socketGeneration) return;
+    const wasDropped = state.reconnectAttempt > 0;
+    state.reconnectAttempt = 0;
+    // A dropped connection may have missed broadcasts, so pull the backlog.
+    if (wasDropped) loadMessages(roomId, { replace: false });
+  });
+
+  socket.addEventListener('message', (event) => {
+    if (generation !== state.socketGeneration) return;
+    let msg;
+    try {
+      msg = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (state.initialLoadPending) {
+      state.pendingMessages.push(msg);
+      notify(msg);
+      return;
+    }
+    const atBottom = isScrolledToBottom();
+    if (renderMessage(msg) && (atBottom || isMine(msg))) scrollToBottom();
     notify(msg);
   });
-  state.socket.addEventListener('close', () => {
-    setTimeout(() => {
-      if (state.currentRoomId === roomId) {
-        connectSocket(roomId);
-      }
-    }, 2000);
+
+  socket.addEventListener('close', () => {
+    if (generation !== state.socketGeneration) return;
+    state.socket = null;
+    scheduleReconnect(roomId, generation);
   });
 }
+
+function scheduleReconnect(roomId, generation) {
+  if (generation !== state.socketGeneration) return;
+  if (state.currentRoomId !== roomId) return;
+  state.reconnectAttempt += 1;
+  const delay = Math.min(1000 * 2 ** (state.reconnectAttempt - 1), 15000);
+  clearTimeout(state.reconnectTimer);
+  state.reconnectTimer = setTimeout(() => {
+    if (state.currentRoomId === roomId) connectSocket(roomId);
+  }, delay);
+}
+
+function socketIsOpen() {
+  return !!state.socket && state.socket.readyState === WebSocket.OPEN;
+}
+
+// Mobile browsers freeze sockets in the background without always firing a
+// close event, so re-check the connection whenever the app comes back.
+function resumeIfStale() {
+  if (!state.currentRoomId || document.visibilityState !== 'visible') return;
+  if (socketIsOpen()) {
+    loadMessages(state.currentRoomId, { replace: false });
+    return;
+  }
+  state.reconnectAttempt = 0;
+  connectSocket(state.currentRoomId);
+  loadMessages(state.currentRoomId, { replace: false });
+}
+
+document.addEventListener('visibilitychange', resumeIfStale);
+window.addEventListener('online', resumeIfStale);
+window.addEventListener('focus', resumeIfStale);
 
 messageForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!canWriteInCurrentRoom()) return;
   const content = messageInput.value.trim();
   if (!content || !state.currentRoomId) return;
+  const roomId = state.currentRoomId;
   messageInput.value = '';
-  await fetch(`/api/rooms/${state.currentRoomId}/messages`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content }),
-  });
+  try {
+    const res = await fetch(`/api/rooms/${roomId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content, guest_name: isGuest() ? guestName() : undefined }),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    // Render from the response so the sender sees the message even if the
+    // socket is down; the broadcast copy is de-duplicated by id.
+    const msg = await res.json();
+    if (state.currentRoomId === roomId && renderMessage(msg)) scrollToBottom();
+  } catch {
+    messageInput.value = content;
+    showSendError('Mesaj gönderilemedi, tekrar dene');
+  }
 });
 
 attachBtn.addEventListener('click', () => {
@@ -395,11 +535,27 @@ fileInput.addEventListener('change', async () => {
   if (!canWriteInCurrentRoom()) return;
   const file = fileInput.files[0];
   if (!file || !state.currentRoomId) return;
+  const roomId = state.currentRoomId;
   const form = new FormData();
   form.append('file', file);
-  await fetch(`/api/rooms/${state.currentRoomId}/files`, { method: 'POST', body: form });
+  if (isGuest()) form.append('guest_name', guestName());
   fileInput.value = '';
+  try {
+    const res = await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', body: form });
+    if (!res.ok) throw new Error(String(res.status));
+    const msg = await res.json();
+    if (state.currentRoomId === roomId && renderMessage(msg)) scrollToBottom();
+  } catch {
+    showSendError('Dosya gönderilemedi, tekrar dene');
+  }
 });
+
+function showSendError(text) {
+  sendError.textContent = text;
+  sendError.classList.remove('hidden');
+  clearTimeout(showSendError.timer);
+  showSendError.timer = setTimeout(() => sendError.classList.add('hidden'), 4000);
+}
 
 async function loadUsers() {
   const res = await fetch('/api/users');
@@ -557,9 +713,17 @@ saveAccessBtn.addEventListener('click', async () => {
   }
 });
 
+// Returns true when the message was appended, false when it was already shown.
+// The same message can arrive twice: once from the POST response or a backlog
+// refresh, once from the socket broadcast.
 function renderMessage(msg) {
+  if (msg.id != null) {
+    if (state.seenMessageIds.has(msg.id)) return false;
+    state.seenMessageIds.add(msg.id);
+  }
+
   const bubble = document.createElement('div');
-  bubble.className = 'bubble ' + (msg.sender_name === myName() && myName() ? 'self' : 'other');
+  bubble.className = 'bubble ' + (isMine(msg) ? 'self' : 'other');
 
   const meta = document.createElement('div');
   meta.className = 'meta';
@@ -596,6 +760,7 @@ function renderMessage(msg) {
   }
 
   messageList.appendChild(bubble);
+  return true;
 }
 
 function renderTextContent(container, text) {
@@ -627,9 +792,22 @@ function scrollToBottom() {
   messageList.scrollTop = messageList.scrollHeight;
 }
 
+// The server appends a suffix when a guest nickname collides with a real
+// account, so own messages are matched on both forms.
+function isMine(msg) {
+  const name = myName();
+  if (!name) return false;
+  return msg.sender_name === name || msg.sender_name === `${name} (misafir)`;
+}
+
+function isScrolledToBottom() {
+  const distance = messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight;
+  return distance < 80;
+}
+
 function notify(msg) {
   if (document.visibilityState === 'visible') return;
-  if (myName() && msg.sender_name === myName()) return;
+  if (isMine(msg)) return;
   if (!('Notification' in window)) return;
   if (Notification.permission === 'granted') {
     new Notification(msg.sender_name, { body: msg.type === 'file' ? '📎 dosya gönderdi' : msg.content });
@@ -641,7 +819,12 @@ if ('Notification' in window && Notification.permission === 'default') {
 }
 
 if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // Pick up a new build immediately, but never on the very first install.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) location.reload();
+  });
 }
 
 init();

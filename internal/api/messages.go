@@ -73,7 +73,8 @@ func ListMessagesHandler(conn *sql.DB) http.HandlerFunc {
 }
 
 type createMessageRequest struct {
-	Content string `json:"content"`
+	Content   string `json:"content"`
+	GuestName string `json:"guest_name"`
 }
 
 func CreateMessageHandler(conn *sql.DB, hub *ws.Hub) http.HandlerFunc {
@@ -106,10 +107,7 @@ func CreateMessageHandler(conn *sql.DB, hub *ws.Hub) http.HandlerFunc {
 			return
 		}
 
-		sender := ac.Username
-		if ac.Role == "guest" || sender == "" {
-			sender = "Misafir"
-		}
+		sender := resolveSender(conn, ac, req.GuestName)
 
 		msg, err := db.InsertTextMessage(conn, roomID, sender, req.Content)
 		if err != nil {

@@ -31,21 +31,28 @@ async function sendTo(roomId) {
   const fileResponse = await cache.match('/shared-file');
   const textResponse = await cache.match('/shared-text');
 
-  if (fileResponse) {
-    const blob = await fileResponse.blob();
-    const fileName = fileResponse.headers.get('X-File-Name') || 'paylasilan-dosya';
-    const form = new FormData();
-    form.append('file', blob, fileName);
-    await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', body: form });
-    await cache.delete('/shared-file');
-  } else if (textResponse) {
-    const text = await textResponse.text();
-    await fetch(`/api/rooms/${roomId}/messages`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content: text }),
-    });
-    await cache.delete('/shared-text');
+  try {
+    if (fileResponse) {
+      const blob = await fileResponse.blob();
+      const fileName = fileResponse.headers.get('X-File-Name') || 'paylasilan-dosya';
+      const form = new FormData();
+      form.append('file', blob, fileName);
+      const res = await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', body: form });
+      if (!res.ok) throw new Error(String(res.status));
+      await cache.delete('/shared-file');
+    } else if (textResponse) {
+      const text = await textResponse.text();
+      const res = await fetch(`/api/rooms/${roomId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: text }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      await cache.delete('/shared-text');
+    }
+  } catch {
+    status.textContent = 'Gönderilemedi, tekrar dene.';
+    return;
   }
 
   status.textContent = 'Gönderildi!';

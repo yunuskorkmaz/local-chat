@@ -2,9 +2,17 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Ev Chat</title>
+<meta name="description" content="Ev ağı için özel mesajlaşma ve dosya paylaşımı">
+<meta name="theme-color" content="#2563eb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Chat">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -56,6 +64,7 @@
         </div>
       </div>
       <div id="message-list" class="message-list"></div>
+      <p id="send-error" class="send-error hidden" role="status"></p>
       <form id="message-form" class="message-form">
         <button id="attach-btn" type="button" title="Dosya ekle">📎</button>
         <input id="file-input" type="file" hidden>

@@ -136,3 +136,41 @@ func TestCreateMessageHandler_GuestForbidden(t *testing.T) {
 		t.Fatalf("expected 403, got %d", rec.Code)
 	}
 }
+
+func TestCreateMessageHandler_GuestNameIsUsedAsSender(t *testing.T) {
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+
+	room, err := db.CreateRoom(conn, "Genel")
+	if err != nil {
+		t.Fatalf("create room: %v", err)
+	}
+	if err := db.SetRoomAccess(conn, room.ID, nil, true, true); err != nil {
+		t.Fatalf("set guest access: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/rooms/{roomID}/messages", CreateMessageHandler(conn, ws.NewHub()))
+
+	body := `{"content":"selam","guest_name":"Mavi Kedi 42"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(room.ID, 10)+"/messages", bytes.NewBufferString(body))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d", rec.Code)
+	}
+	var msg messageResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &msg); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if msg.SenderName != "Mavi Kedi 42" {
+		t.Errorf("sender = %q, want %q", msg.SenderName, "Mavi Kedi 42")
+	}
+	if msg.ID == 0 {
+		t.Error("expected the created message to carry an id for client de-duplication")
+	}
+}

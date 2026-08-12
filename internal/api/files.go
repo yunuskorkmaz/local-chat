@@ -88,10 +88,7 @@ func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeByt
 			return
 		}
 
-		sender := ac.Username
-		if ac.Role == "guest" || sender == "" {
-			sender = "Misafir"
-		}
+		sender := resolveSender(conn, ac, r.FormValue("guest_name"))
 		msg, err := db.InsertFileMessage(conn, roomID, sender, fileRecord.ID)
 		if err != nil {
 			if rmErr := os.Remove(storedPath); rmErr != nil {
