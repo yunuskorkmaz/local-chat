@@ -62,11 +62,21 @@ func main() {
 	mux.HandleFunc("PATCH /api/users/{userID}", api.PatchUserHandler(conn))
 	mux.HandleFunc("DELETE /api/users/{userID}", api.DeleteUserHandler(conn))
 	mux.HandleFunc("GET /ws/rooms/{roomID}", api.WSHandler(hub, conn))
-	mux.Handle("/", http.FileServer(http.Dir("web")))
+	mux.Handle("/", revalidateStatic(http.FileServer(http.Dir("web"))))
 
 	addr := ":" + cfg.Port
 	log.Printf("listening on %s", addr)
 	if err := http.ListenAndServe(addr, api.Middleware(cfg.SessionSecret, mux)); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// revalidateStatic forces browsers to check with the server on every load, so a
+// deploy reaches clients without clearing the cache by hand. Unchanged files
+// still answer with a 304.
+func revalidateStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		next.ServeHTTP(w, r)
+	})
 }
