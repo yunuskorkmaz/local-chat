@@ -1,5 +1,6 @@
 import { state, isGuest, guestName } from './state.js?v=__ASSET_VERSION__';
 import { loadMessages, receiveMessage, updateMessage, notify } from './messages.js?v=__ASSET_VERSION__';
+import { setConnectionDown } from './connection.js?v=__ASSET_VERSION__';
 import { showTyping } from './interactions.js?v=__ASSET_VERSION__';
 
 export function disconnectSocket() {
@@ -33,6 +34,7 @@ export function connectSocket(roomId) {
     if (generation !== state.socketGeneration) return;
     const wasDropped = state.reconnectAttempt > 0;
     state.reconnectAttempt = 0;
+    setConnectionDown(false);
     // Kopan bağlantı yayın kaçırmış olabilir, birikeni çek.
     if (wasDropped) loadMessages(roomId, { replace: false });
     if (document.visibilityState !== 'visible') sendVisibility(false);
@@ -69,6 +71,7 @@ function scheduleReconnect(roomId, generation) {
   if (generation !== state.socketGeneration) return;
   if (state.currentRoomId !== roomId) return;
   state.reconnectAttempt += 1;
+  if (state.reconnectAttempt >= 2) setConnectionDown(true);
   const delay = Math.min(1000 * 2 ** (state.reconnectAttempt - 1), 15000);
   clearTimeout(state.reconnectTimer);
   state.reconnectTimer = setTimeout(() => {
@@ -93,6 +96,11 @@ export function sendTyping() {
 export function sendVisibility(visible) {
   if (socketIsOpen()) state.socket.send(JSON.stringify({ event: 'visibility', visible }));
 }
+
+window.addEventListener('offline', () => {
+  if (state.currentRoomId) setConnectionDown(true);
+});
+window.addEventListener('online', () => setConnectionDown(false));
 
 document.addEventListener('visibilitychange', () => sendVisibility(document.visibilityState === 'visible'));
 

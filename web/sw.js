@@ -18,6 +18,10 @@ const SHELL_ASSETS = [
   '/share.js',
   '/manifest.json',
   '/icon.svg',
+  '/icon-192.png',
+  '/apple-touch-icon.png',
+  '/install.js',
+  '/connection.js',
   '/fonts/bricolage-grotesque-latin-wght-normal.woff2',
   '/fonts/bricolage-grotesque-latin-ext-wght-normal.woff2',
 ];

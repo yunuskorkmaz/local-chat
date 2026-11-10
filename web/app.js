@@ -9,6 +9,8 @@ import { connectSocket, disconnectSocket, resumeIfStale } from './socket.js?v=__
 import {
   closeAccountModal, closeRoomSettings, roomSettingsOpen, loadUsers, loadRoomAccess,
 } from './admin.js?v=__ASSET_VERSION__';
+import './install.js?v=__ASSET_VERSION__';
+import { setConnectionDown } from './connection.js?v=__ASSET_VERSION__';
 import { cancelComposerMode } from './composer.js?v=__ASSET_VERSION__';
 import { resetTyping, closeMenu } from './interactions.js?v=__ASSET_VERSION__';
 
@@ -107,6 +109,7 @@ async function showApp() {
   applyRoleUI();
   await loadRooms();
   startRoomRefresh();
+  openRoomFromLink();
   if (isAdmin()) {
     await loadUsers();
   }
@@ -145,6 +148,7 @@ logoutBtn.addEventListener('click', async () => {
   state.currentRoomId = null;
   stopRoomRefresh();
   disconnectSocket();
+  setConnectionDown(false);
   state.seenMessageIds.clear();
   state.me = { role: 'guest' };
   state.guestMode = false;
@@ -154,6 +158,29 @@ logoutBtn.addEventListener('click', async () => {
   chatPanel.classList.add('hidden');
   showLogin();
 });
+
+// /?room=<id> (bildirimden ya da paylaşılan bağlantıdan) o odayı açar.
+function openRoomFromLink() {
+  const params = new URLSearchParams(location.search);
+  const id = Number(params.get('room'));
+  if (!id) return;
+  history.replaceState(null, '', location.pathname);
+  const room = state.rooms.find((r) => r.id === id);
+  if (room) openRoom(room);
+}
+
+// Açık uygulamaya bildirim tıklaması service worker'dan haber verir.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const data = event.data || {};
+    if (data.type === 'open-room') {
+      const room = state.rooms.find((r) => r.id === data.roomId);
+      if (room) openRoom(room);
+    } else if (data.type === 'refresh-rooms') {
+      loadRooms();
+    }
+  });
+}
 
 async function openRoom(room) {
   state.currentRoomId = room.id;
