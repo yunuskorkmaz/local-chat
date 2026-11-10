@@ -20,20 +20,51 @@ type fileResponse struct {
 	IsImage      bool   `json:"is_image"`
 }
 
+type replyResponse struct {
+	ID         int64  `json:"id"`
+	SenderName string `json:"sender_name"`
+	Preview    string `json:"preview"`
+	Deleted    bool   `json:"deleted"`
+}
+
+type reactionResponse struct {
+	Emoji       string   `json:"emoji"`
+	Count       int      `json:"count"`
+	ReactorKeys []string `json:"reactor_keys"`
+}
+
 type messageResponse struct {
-	ID         int64         `json:"id"`
-	RoomID     int64         `json:"room_id"`
-	SenderName string        `json:"sender_name"`
-	Type       string        `json:"type"`
-	Content    string        `json:"content,omitempty"`
-	CreatedAt  int64         `json:"created_at"`
-	File       *fileResponse `json:"file,omitempty"`
+	ID           int64              `json:"id"`
+	RoomID       int64              `json:"room_id"`
+	SenderName   string             `json:"sender_name"`
+	SenderUserID *int64             `json:"sender_user_id,omitempty"`
+	Type         string             `json:"type"`
+	Content      string             `json:"content,omitempty"`
+	CreatedAt    int64              `json:"created_at"`
+	EditedAt     int64              `json:"edited_at,omitempty"`
+	Deleted      bool               `json:"deleted,omitempty"`
+	File         *fileResponse      `json:"file,omitempty"`
+	ReplyTo      *replyResponse     `json:"reply_to,omitempty"`
+	Reactions    []reactionResponse `json:"reactions,omitempty"`
 }
 
 func toMessageResponse(m db.MessageView) messageResponse {
 	resp := messageResponse{
 		ID: m.ID, RoomID: m.RoomID, SenderName: m.SenderName,
 		Type: m.Type, Content: m.Content, CreatedAt: m.CreatedAt,
+		EditedAt: m.EditedAt, Deleted: m.DeletedAt != 0,
+	}
+	if m.SenderUserID != 0 {
+		id := m.SenderUserID
+		resp.SenderUserID = &id
+	}
+	if m.ReplyTo != nil {
+		resp.ReplyTo = &replyResponse{
+			ID: m.ReplyTo.ID, SenderName: m.ReplyTo.SenderName, Preview: m.ReplyTo.Preview, Deleted: m.ReplyTo.Deleted,
+		}
+	}
+	for _, r := range m.Reactions {
+		resp.Reactions = append(resp.Reactions, reactionResponse{Emoji: r.Emoji, Count: r.Count, ReactorKeys: r.ReactorKeys})
 	}
 	if m.File != nil {
 		resp.File = &fileResponse{
@@ -127,6 +158,7 @@ func parseMessageID(v string) (int64, error) {
 type createMessageRequest struct {
 	Content   string `json:"content"`
 	GuestName string `json:"guest_name"`
+	ReplyToID int64  `json:"reply_to_id"`
 }
 
 func CreateMessageHandler(conn *sql.DB, hub *ws.Hub) http.HandlerFunc {
@@ -161,7 +193,14 @@ func CreateMessageHandler(conn *sql.DB, hub *ws.Hub) http.HandlerFunc {
 
 		sender := resolveSender(conn, ac, req.GuestName)
 
-		msg, err := db.InsertTextMessage(conn, roomID, sender, req.Content)
+		msg, err := db.InsertMessage(conn, db.NewMessage{
+			RoomID: roomID, SenderName: sender, SenderUserID: senderUserID(ac),
+			ReplyToID: req.ReplyToID, Content: req.Content,
+		})
+		if errors.Is(err, db.ErrInvalidReply) {
+			http.Error(w, "reply target is not in this room", http.StatusBadRequest)
+			return
+		}
 		if err != nil {
 			http.Error(w, "failed to save message", http.StatusInternalServerError)
 			return
