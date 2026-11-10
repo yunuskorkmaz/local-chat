@@ -2,6 +2,8 @@ package db
 
 import (
 	"database/sql"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -73,4 +75,12 @@ func DeleteFile(conn *sql.DB, id int64) error {
 	}
 
 	return tx.Commit()
+}
+
+var imageExtensions = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}
+
+// IsImageName reports whether a file name has an extension browsers can show
+// inline. It only drives the UI; serving inline sniffs the content instead.
+func IsImageName(name string) bool {
+	return imageExtensions[strings.ToLower(filepath.Ext(name))]
 }

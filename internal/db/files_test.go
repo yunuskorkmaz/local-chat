@@ -85,3 +85,15 @@ func TestDeleteFile(t *testing.T) {
 		t.Fatal("expected error getting deleted file")
 	}
 }
+
+func TestIsImageName(t *testing.T) {
+	cases := map[string]bool{
+		"a.PNG": true, "a.jpg": true, "b.jpeg": true, "c.gif": true, "a.webp": true,
+		"a.svg": false, "a.heic": false, "png": false, "a.pdf": false, "": false,
+	}
+	for name, want := range cases {
+		if got := IsImageName(name); got != want {
+			t.Errorf("IsImageName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
