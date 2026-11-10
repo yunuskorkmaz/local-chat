@@ -88,13 +88,14 @@ func summarizeRoom(conn *sql.DB, room Room, userID int64, username string, track
 		sender, kind, txt string
 		createdAt         int64
 		fileName          sql.NullString
+		deletedAt         sql.NullInt64
 	)
 	err := conn.QueryRow(
-		`SELECT m.id, m.sender_name, m.type, m.content, m.created_at, f.original_name
+		`SELECT m.id, m.sender_name, m.type, m.content, m.created_at, f.original_name, m.deleted_at
 		 FROM messages m LEFT JOIN files f ON f.id = m.file_id
 		 WHERE m.room_id = ? ORDER BY m.id DESC LIMIT 1`,
 		room.ID,
-	).Scan(&id, &sender, &kind, &txt, &createdAt, &fileName)
+	).Scan(&id, &sender, &kind, &txt, &createdAt, &fileName, &deletedAt)
 	switch {
 	case err == sql.ErrNoRows:
 		return s, nil
@@ -102,11 +103,11 @@ func summarizeRoom(conn *sql.DB, room Room, userID int64, username string, track
 		return RoomSummary{}, err
 	}
 	s.LatestMessageID = id
-	s.LastMessage = &LastMessage{
-		SenderName: sender,
-		Preview:    messagePreview(kind, txt, fileName.String),
-		CreatedAt:  createdAt,
+	preview := messagePreview(kind, txt, fileName.String)
+	if deletedAt.Valid {
+		preview = "Bu mesaj silindi"
 	}
+	s.LastMessage = &LastMessage{SenderName: sender, Preview: preview, CreatedAt: createdAt}
 
 	if tracked {
 		err := conn.QueryRow(
