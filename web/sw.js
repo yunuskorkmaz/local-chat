@@ -1,14 +1,30 @@
 const SHARE_CACHE = 'share-target-cache';
-const SHELL_CACHE = 'app-shell-v1';
+const SHELL_CACHE = 'app-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/style.css',
   '/app.js',
+  '/state.js',
+  '/api.js',
+  '/socket.js',
+  '/rooms.js',
+  '/messages.js',
+  '/composer.js',
+  '/admin.js',
+  '/viewer.js',
+  '/interactions.js',
   '/share.html',
   '/share.js',
   '/manifest.json',
   '/icon.svg',
+  '/icon-192.png',
+  '/apple-touch-icon.png',
+  '/install.js',
+  '/push.js',
+  '/connection.js',
+  '/fonts/bricolage-grotesque-latin-wght-normal.woff2',
+  '/fonts/bricolage-grotesque-latin-ext-wght-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -86,3 +102,45 @@ async function handleShare(request) {
 
   return Response.redirect('/share.html', 303);
 }
+
+// Web Push: sunucu uygulama kapalıyken yeni mesajı buraya iter. Safari
+// userVisibleOnly gereği her push için görünür bir bildirim ister.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  const title = data.room_name || 'Ev Chat';
+  const body = data.sender_name ? `${data.sender_name}: ${data.preview || ''}` : (data.preview || 'Yeni mesaj');
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, {
+      body,
+      // Aynı odanın bildirimleri tek kartta birikir.
+      tag: data.room_id ? `room-${data.room_id}` : 'ev-chat',
+      renotify: true,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      data: { roomId: data.room_id },
+    });
+    // Açık bir pencere varsa oda listesini hemen yenilesin.
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    windows.forEach((client) => client.postMessage({ type: 'refresh-rooms' }));
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const roomId = event.notification.data && event.notification.data.roomId;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = windows.find((client) => 'focus' in client);
+    if (open) {
+      await open.focus();
+      if (roomId) open.postMessage({ type: 'open-room', roomId });
+      return;
+    }
+    await self.clients.openWindow(roomId ? `/?room=${roomId}` : '/');
+  })());
+});

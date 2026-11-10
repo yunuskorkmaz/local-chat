@@ -29,6 +29,14 @@ func resolveSender(conn *sql.DB, ac auth.Context, guestName string) string {
 	return name
 }
 
+// senderUserID is the account id stored on a message; guests have none.
+func senderUserID(ac auth.Context) int64 {
+	if ac.Role == "guest" {
+		return 0
+	}
+	return ac.UserID
+}
+
 func sanitizeGuestName(raw string) string {
 	var b strings.Builder
 	pendingSpace := false

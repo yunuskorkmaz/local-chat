@@ -12,9 +12,8 @@ Self-hosted real-time chat for a home network or small team. One Docker containe
 
 ## Non-goals
 
-- Public internet deployment / mandatory HTTPS / SSO / 2FA
+- Built-in TLS, SSO or 2FA (HTTPS comes from a reverse proxy such as Cloudflare; see the v2 design for what internet exposure implies)
 - Password complexity rules or email reset flows
-- Message edit/delete
 - Direct messages as a separate product surface
 
 ## Architecture

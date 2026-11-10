@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"log"
 	"net/http"
 	"strconv"
@@ -14,7 +15,12 @@ import (
 	"local-chat/internal/ws"
 )
 
-const writeTimeout = 10 * time.Second
+const (
+	writeTimeout = 10 * time.Second
+	// Clients only ever send tiny control frames; anything bigger is abuse.
+	maxClientFrameBytes = 256
+	typingMinInterval   = 2 * time.Second
+)
 
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
@@ -54,13 +60,21 @@ func WSHandler(hub *ws.Hub, dbConn *sql.DB) http.HandlerFunc {
 			return nil
 		})
 
-		client := &ws.Client{Send: make(chan []byte, 64)}
+		canWrite, err := db.CanWriteRoom(dbConn, ac.UserID, ac.Role, roomID)
+		if err != nil {
+			canWrite = false
+		}
+		client := &ws.Client{Send: make(chan []byte, 64), UserID: senderUserID(ac)}
 		hub.Register(roomID, client)
 		defer hub.Unregister(roomID, client)
 
+		typer := typingSource{
+			hub: hub, roomID: roomID, client: client, canWrite: canWrite,
+			name: resolveSender(dbConn, ac, r.URL.Query().Get("guest_name")),
+		}
 		done := make(chan struct{})
 		go func() {
-			readPump(conn)
+			readPump(conn, &typer)
 			close(done)
 		}()
 
@@ -68,13 +82,57 @@ func WSHandler(hub *ws.Hub, dbConn *sql.DB) http.HandlerFunc {
 	}
 }
 
-// readPump discards any client-sent frames; it exists only to detect
-// disconnects and keep the connection's read deadline serviced.
-func readPump(conn *websocket.Conn) {
-	for {
-		if _, _, err := conn.ReadMessage(); err != nil {
+// typingSource carries what the read loop needs to handle a client's frames.
+type typingSource struct {
+	hub      *ws.Hub
+	roomID   int64
+	client   *ws.Client
+	canWrite bool
+	name     string
+	lastSent time.Time
+}
+
+type clientFrame struct {
+	Event   string `json:"event"`
+	Visible *bool  `json:"visible"`
+}
+
+// handle reacts to the two frames a client may send: a typing hint, relayed
+// to the rest of the room (only for people who can write there, and at most
+// every typingMinInterval), and a visibility change.
+func (t *typingSource) handle(raw []byte) {
+	var f clientFrame
+	if json.Unmarshal(raw, &f) != nil {
+		return
+	}
+	switch f.Event {
+	case "typing":
+		if !t.canWrite || time.Since(t.lastSent) < typingMinInterval {
 			return
 		}
+		t.lastSent = time.Now()
+		payload, err := json.Marshal(map[string]string{"event": "typing", "name": t.name})
+		if err == nil {
+			t.hub.BroadcastExcept(t.roomID, payload, t.client)
+		}
+	case "visibility":
+		if f.Visible != nil {
+			t.hub.SetVisible(t.client, *f.Visible)
+		}
+	}
+}
+
+// readPump services the connection's read deadline, detects disconnects and
+// hands the few control frames a client may send to handle. A frame over
+// maxClientFrameBytes makes the read fail and closes the connection.
+func readPump(conn *websocket.Conn, t *typingSource) {
+	conn.SetReadLimit(maxClientFrameBytes)
+	for {
+		_, raw, err := conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		t.handle(raw)
 	}
 }
 

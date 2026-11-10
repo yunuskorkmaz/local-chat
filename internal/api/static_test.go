@@ -82,3 +82,71 @@ func TestStaticHandler_ServesPlainAssets(t *testing.T) {
 		t.Errorf("unexpected body: %q", body)
 	}
 }
+
+func TestStaticHandler_StampsAssetVersionIntoJSAndCSS(t *testing.T) {
+	dir := writeWebDir(t)
+	if err := os.WriteFile(filepath.Join(dir, "mod.js"), []byte(`import './api.js?v=__ASSET_VERSION__';`), 0o644); err != nil {
+		t.Fatalf("write mod.js: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "style.css"), []byte(`@font-face{src:url(/fonts/a.woff2?v=__ASSET_VERSION__)}`), 0o644); err != nil {
+		t.Fatalf("write style.css: %v", err)
+	}
+	handler := StaticHandler(dir)
+
+	cases := map[string]string{
+		"/mod.js":    "text/javascript; charset=utf-8",
+		"/style.css": "text/css; charset=utf-8",
+	}
+	for p, wantType := range cases {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p+"?v=x", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d", p, rec.Code)
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, assetVersionPlaceholder) {
+			t.Errorf("%s: placeholder was not replaced: %s", p, body)
+		}
+		if !strings.Contains(body, "?v=") {
+			t.Errorf("%s: expected a versioned url, got: %s", p, body)
+		}
+		if got := rec.Header().Get("Content-Type"); got != wantType {
+			t.Errorf("%s: Content-Type = %q, want %q", p, got, wantType)
+		}
+	}
+}
+
+// A stamped file's body changes whenever any asset changes, even if the file
+// itself did not; a conditional request must not get a 304 for the old body.
+func TestStaticHandler_VersionedAssetRevalidatesAcrossVersions(t *testing.T) {
+	dir := writeWebDir(t)
+	if err := os.WriteFile(filepath.Join(dir, "mod.js"), []byte(`import './api.js?v=__ASSET_VERSION__';`), 0o644); err != nil {
+		t.Fatalf("write mod.js: %v", err)
+	}
+	first := httptest.NewRecorder()
+	StaticHandler(dir).ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/mod.js", nil))
+
+	later := time.Now().Add(2 * time.Second)
+	other := filepath.Join(dir, "app.js")
+	if err := os.WriteFile(other, []byte("console.log('changed')"), 0o644); err != nil {
+		t.Fatalf("rewrite app.js: %v", err)
+	}
+	os.Chtimes(other, later, later)
+
+	req := httptest.NewRequest(http.MethodGet, "/mod.js", nil)
+	if lm := first.Header().Get("Last-Modified"); lm != "" {
+		req.Header.Set("If-Modified-Since", lm)
+	}
+	if etag := first.Header().Get("ETag"); etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	second := httptest.NewRecorder()
+	StaticHandler(dir).ServeHTTP(second, req)
+
+	if second.Code != http.StatusOK {
+		t.Fatalf("expected 200 with the new version, got %d", second.Code)
+	}
+	if second.Body.String() == first.Body.String() {
+		t.Errorf("body did not change across versions: %s", second.Body.String())
+	}
+}
