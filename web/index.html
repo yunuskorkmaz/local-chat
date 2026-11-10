@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/bricolage-grotesque-latin-wght-normal.woff2?v=__ASSET_VERSION__" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css?v=__ASSET_VERSION__">
 <script>try{var t=localStorage.getItem("chatTheme");document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark")}catch(e){document.documentElement.setAttribute("data-theme","dark")}</script>
@@ -42,6 +42,8 @@
     </div>
   </div>
 
+  <div id="offline-banner" class="offline-banner hidden" role="status">Bağlantı yok, yeniden deneniyor…</div>
+
   <div id="app" class="app hidden">
     <aside id="room-panel" class="room-panel">
       <header class="room-panel-header">
@@ -57,6 +59,11 @@
           <button id="logout-btn" class="text-btn hidden" type="button">Çıkış</button>
         </div>
       </header>
+      <div id="install-banner" class="install-banner hidden">
+        <span id="install-text" class="install-text"></span>
+        <button id="install-btn" class="text-btn hidden" type="button">Yükle</button>
+        <button id="install-dismiss" class="icon-btn" type="button" aria-label="Kapat">×</button>
+      </div>
       <nav id="room-list" class="room-list" aria-label="Odalar"></nav>
       <form id="new-room-form" class="new-room-form hidden">
         <input id="new-room-name" type="text" placeholder="Yeni oda adı" title="Başına emoji koyarsan oda simgesi olur" required>
