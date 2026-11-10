@@ -53,6 +53,7 @@ func main() {
 	mux.HandleFunc("POST /api/rooms", api.CreateRoomHandler(conn))
 	mux.HandleFunc("GET /api/rooms/{roomID}/access", api.GetRoomAccessHandler(conn))
 	mux.HandleFunc("PUT /api/rooms/{roomID}/access", api.PutRoomAccessHandler(conn))
+	mux.HandleFunc("POST /api/rooms/{roomID}/read", api.MarkReadHandler(conn))
 	mux.HandleFunc("GET /api/rooms/{roomID}/messages", api.ListMessagesHandler(conn))
 	mux.HandleFunc("POST /api/rooms/{roomID}/messages", api.CreateMessageHandler(conn, hub))
 	mux.HandleFunc("POST /api/rooms/{roomID}/files", api.UploadFileHandler(conn, hub, cfg.DataDir, cfg.MaxFileSizeBytes))

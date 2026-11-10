@@ -143,12 +143,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--s
 .room-body { flex: 1; min-width: 0; }
 .room-top, .room-bottom { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .room-name {
+  min-width: 0;
   font: 500 17px/1.25 var(--font-display);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .room-item.unread .room-name { font-weight: 700; }
 .room-time { font-size: 13px; color: var(--slate); flex: none; }
 .room-preview {
+  flex: 1; min-width: 0;
   font-size: 15px; color: var(--slate); margin-top: 2px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }

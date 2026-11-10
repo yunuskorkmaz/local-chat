@@ -1,5 +1,5 @@
 import { state, isGuest, guestName, canWriteInCurrentRoom } from './state.js?v=__ASSET_VERSION__';
-import { renderMessage, scrollToBottom } from './messages.js?v=__ASSET_VERSION__';
+import { receiveMessage } from './messages.js?v=__ASSET_VERSION__';
 
 const messageForm = document.getElementById('message-form');
 const messageInput = document.getElementById('message-input');
@@ -48,7 +48,7 @@ messageForm.addEventListener('submit', async (e) => {
     // Socket kapalıyken de gönderen mesajını görsün diye yanıttan çizilir;
     // yayından gelen kopya id ile elenir.
     const msg = await res.json();
-    if (state.currentRoomId === roomId && renderMessage(msg, { animate: true })) scrollToBottom();
+    receiveMessage(msg);
   } catch {
     messageInput.value = content;
     autosizeInput();
@@ -74,7 +74,7 @@ fileInput.addEventListener('change', async () => {
     const res = await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', body: form });
     if (!res.ok) throw new Error(String(res.status));
     const msg = await res.json();
-    if (state.currentRoomId === roomId && renderMessage(msg, { animate: true })) scrollToBottom();
+    receiveMessage(msg);
   } catch {
     showSendError('Dosya gönderilemedi, tekrar dene');
   }
