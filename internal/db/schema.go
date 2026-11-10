@@ -57,6 +57,21 @@ CREATE TABLE IF NOT EXISTS message_reactions (
 	PRIMARY KEY (message_id, reactor_key, emoji)
 );
 
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	endpoint TEXT NOT NULL UNIQUE,
+	p256dh TEXT NOT NULL,
+	auth TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS room_mutes (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+	PRIMARY KEY (user_id, room_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_messages_room_id ON messages(room_id, id);
 CREATE INDEX IF NOT EXISTS idx_messages_room_created ON messages(room_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_files_uploaded_at ON files(uploaded_at);

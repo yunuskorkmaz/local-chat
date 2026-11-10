@@ -161,7 +161,7 @@ type createMessageRequest struct {
 	ReplyToID int64  `json:"reply_to_id"`
 }
 
-func CreateMessageHandler(conn *sql.DB, hub *ws.Hub) http.HandlerFunc {
+func CreateMessageHandler(conn *sql.DB, hub *ws.Hub, notifiers ...MessageNotifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		roomID, err := strconv.ParseInt(r.PathValue("roomID"), 10, 64)
 		if err != nil {
@@ -210,6 +210,7 @@ func CreateMessageHandler(conn *sql.DB, hub *ws.Hub) http.HandlerFunc {
 		if payload, err := json.Marshal(resp); err == nil {
 			hub.Broadcast(roomID, payload)
 		}
+		notifyAll(notifiers, msg)
 		writeJSON(w, http.StatusCreated, resp)
 	}
 }

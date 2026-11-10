@@ -13,6 +13,7 @@ type Config struct {
 	RetentionDays    int
 	SessionSecret    string
 	BootstrapAdmin   string
+	VAPIDSubject     string
 }
 
 func Load() (Config, error) {
@@ -22,6 +23,7 @@ func Load() (Config, error) {
 		MaxFileSizeBytes: 300 * 1024 * 1024,
 		RetentionDays:    30,
 		BootstrapAdmin:   os.Getenv("BOOTSTRAP_ADMIN"),
+		VAPIDSubject:     os.Getenv("VAPID_SUBJECT"),
 	}
 
 	cfg.SessionSecret = os.Getenv("SESSION_SECRET")

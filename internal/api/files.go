@@ -18,7 +18,7 @@ import (
 	"local-chat/internal/ws"
 )
 
-func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeBytes int64) http.HandlerFunc {
+func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeBytes int64, notifiers ...MessageNotifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		roomID, err := strconv.ParseInt(r.PathValue("roomID"), 10, 64)
 		if err != nil {
@@ -109,6 +109,7 @@ func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeByt
 		if payload, err := json.Marshal(resp); err == nil {
 			hub.Broadcast(roomID, payload)
 		}
+		notifyAll(notifiers, msg)
 		writeJSON(w, http.StatusCreated, resp)
 	}
 }

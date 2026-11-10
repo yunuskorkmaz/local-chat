@@ -20,6 +20,7 @@ type LastMessage struct {
 type RoomSummary struct {
 	Room
 	UnreadCount     int
+	Muted           bool
 	LatestMessageID int64        // 0 for an empty room
 	LastMessage     *LastMessage // nil for an empty room
 }
@@ -62,6 +63,13 @@ func ListRoomSummaries(conn *sql.DB, userID int64, username, role string) ([]Roo
 		s, err := summarizeRoom(conn, room, userID, username, tracked)
 		if err != nil {
 			return nil, err
+		}
+		if tracked {
+			var n int
+			if err := conn.QueryRow(`SELECT COUNT(*) FROM room_mutes WHERE user_id = ? AND room_id = ?`, userID, room.ID).Scan(&n); err != nil {
+				return nil, err
+			}
+			s.Muted = n > 0
 		}
 		summaries = append(summaries, s)
 	}
