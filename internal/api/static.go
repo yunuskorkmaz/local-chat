@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const assetVersionPlaceholder = "__ASSET_VERSION__"
@@ -56,8 +57,12 @@ func serveVersioned(w http.ResponseWriter, r *http.Request, dir, name, version, 
 	}
 	body = bytes.ReplaceAll(body, []byte(assetVersionPlaceholder), []byte(version))
 
+	// The body depends on the asset version, not only on this file, so the
+	// validator must too: a Last-Modified based on the file alone would answer
+	// 304 with yesterday's stamped imports after another asset changed.
 	w.Header().Set("Content-Type", contentType)
-	http.ServeContent(w, r, filepath.Base(full), info.ModTime(), bytes.NewReader(body))
+	w.Header().Set("ETag", fmt.Sprintf(`"%s-%x"`, version, info.ModTime().UnixNano()))
+	http.ServeContent(w, r, filepath.Base(full), time.Time{}, bytes.NewReader(body))
 	return true
 }
 
