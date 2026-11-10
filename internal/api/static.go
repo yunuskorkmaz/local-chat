@@ -29,14 +29,22 @@ func StaticHandler(dir string) http.Handler {
 		if name == "/" {
 			name = "/index.html"
 		}
-		if strings.HasSuffix(name, ".html") && serveVersionedHTML(w, r, dir, name, version) {
+		if contentType, ok := versionedTypes[path.Ext(name)]; ok && serveVersioned(w, r, dir, name, version, contentType) {
 			return
 		}
 		files.ServeHTTP(w, r)
 	})
 }
 
-func serveVersionedHTML(w http.ResponseWriter, r *http.Request, dir, name, version string) bool {
+// versionedTypes lists the files whose body may reference other assets;
+// module imports and font URLs need the same version stamp as the HTML.
+var versionedTypes = map[string]string{
+	".html": "text/html; charset=utf-8",
+	".js":   "text/javascript; charset=utf-8",
+	".css":  "text/css; charset=utf-8",
+}
+
+func serveVersioned(w http.ResponseWriter, r *http.Request, dir, name, version, contentType string) bool {
 	full := filepath.Join(dir, filepath.FromSlash(strings.TrimPrefix(name, "/")))
 	info, err := os.Stat(full)
 	if err != nil || info.IsDir() {
@@ -48,7 +56,7 @@ func serveVersionedHTML(w http.ResponseWriter, r *http.Request, dir, name, versi
 	}
 	body = bytes.ReplaceAll(body, []byte(assetVersionPlaceholder), []byte(version))
 
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Type", contentType)
 	http.ServeContent(w, r, filepath.Base(full), info.ModTime(), bytes.NewReader(body))
 	return true
 }

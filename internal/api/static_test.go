@@ -82,3 +82,36 @@ func TestStaticHandler_ServesPlainAssets(t *testing.T) {
 		t.Errorf("unexpected body: %q", body)
 	}
 }
+
+func TestStaticHandler_StampsAssetVersionIntoJSAndCSS(t *testing.T) {
+	dir := writeWebDir(t)
+	if err := os.WriteFile(filepath.Join(dir, "mod.js"), []byte(`import './api.js?v=__ASSET_VERSION__';`), 0o644); err != nil {
+		t.Fatalf("write mod.js: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "style.css"), []byte(`@font-face{src:url(/fonts/a.woff2?v=__ASSET_VERSION__)}`), 0o644); err != nil {
+		t.Fatalf("write style.css: %v", err)
+	}
+	handler := StaticHandler(dir)
+
+	cases := map[string]string{
+		"/mod.js":    "text/javascript; charset=utf-8",
+		"/style.css": "text/css; charset=utf-8",
+	}
+	for p, wantType := range cases {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p+"?v=x", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d", p, rec.Code)
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, assetVersionPlaceholder) {
+			t.Errorf("%s: placeholder was not replaced: %s", p, body)
+		}
+		if !strings.Contains(body, "?v=") {
+			t.Errorf("%s: expected a versioned url, got: %s", p, body)
+		}
+		if got := rec.Header().Get("Content-Type"); got != wantType {
+			t.Errorf("%s: Content-Type = %q, want %q", p, got, wantType)
+		}
+	}
+}
