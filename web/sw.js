@@ -16,6 +16,8 @@ const SHELL_ASSETS = [
   '/share.js',
   '/manifest.json',
   '/icon.svg',
+  '/fonts/bricolage-grotesque-latin-wght-normal.woff2',
+  '/fonts/bricolage-grotesque-latin-ext-wght-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {

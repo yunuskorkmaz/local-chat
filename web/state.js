@@ -16,6 +16,7 @@ export const state = {
   roomLoadToken: 0,
   initialLoadPending: false,
   pendingMessages: [],
+  lastRendered: null,
   // Modüller arası döngüsel import'u önlemek için app.js'in doldurduğu
   // geri çağırmalar.
   hooks: {

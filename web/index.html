@@ -6,7 +6,7 @@
 <title>Ev Chat</title>
 <meta name="description" content="Ev ağı için özel mesajlaşma ve dosya paylaşımı">
 <meta name="asset-version" content="__ASSET_VERSION__">
-<meta name="theme-color" content="#2563eb">
+<meta name="theme-color" content="#172022">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chat">
@@ -14,65 +14,83 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.svg">
+<link rel="preload" href="/fonts/bricolage-grotesque-latin-wght-normal.woff2?v=__ASSET_VERSION__" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css?v=__ASSET_VERSION__">
+<script>try{var t=localStorage.getItem("chatTheme");document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark")}catch(e){document.documentElement.setAttribute("data-theme","dark")}</script>
 </head>
 <body>
-  <div id="login-screen" class="screen">
-    <div class="name-card login-card">
-      <h1>Giriş</h1>
+  <div id="login-screen" class="screen login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="magnet magnet-lg" style="--room:#D9A21B;--room-text:#1E2A2C" aria-hidden="true">🏠</span>
+        <h1>Ev Chat</h1>
+        <p class="section-hint">Evdekilerle mesajlaş, fotoğraf ve dosya paylaş.</p>
+      </div>
       <form id="login-form" class="login-form">
         <label>
           Kullanıcı adı
-          <input id="login-username" type="text" autocomplete="username" required>
+          <input id="login-username" type="text" autocomplete="username" autocapitalize="none" required>
         </label>
         <label>
           Şifre
           <input id="login-password" type="password" autocomplete="current-password" required>
         </label>
         <p id="login-error" class="form-status error hidden"></p>
-        <button type="submit">Giriş</button>
+        <button type="submit" class="primary-btn">Giriş yap</button>
       </form>
-      <button id="guest-continue" type="button" class="guest-btn">Misafir olarak devam</button>
+      <button id="guest-continue" type="button" class="guest-btn">Misafir olarak devam et</button>
     </div>
   </div>
 
   <div id="app" class="app hidden">
     <aside id="room-panel" class="room-panel">
-      <div class="room-panel-header">
+      <header class="room-panel-header">
         <div class="header-title">
-          <span>Odalar</span>
+          <h1 class="app-title">Ev Chat</h1>
           <span id="whoami" class="whoami hidden"></span>
         </div>
         <div class="header-actions">
-          <button id="account-btn" class="text-btn hidden" type="button" title="Hesap">Hesap</button>
-          <button id="theme-toggle" type="button" title="Tema değiştir">🌓</button>
-          <button id="logout-btn" class="logout-btn hidden" type="button" title="Çıkış">Çıkış</button>
+          <button id="theme-toggle" class="icon-btn" type="button" title="Temayı değiştir" aria-label="Temayı değiştir">◐</button>
+          <button id="account-btn" class="icon-btn hidden" type="button" title="Hesap" aria-label="Hesap">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button id="logout-btn" class="text-btn hidden" type="button">Çıkış</button>
         </div>
-      </div>
-      <div id="room-list" class="room-list"></div>
+      </header>
+      <nav id="room-list" class="room-list" aria-label="Odalar"></nav>
       <form id="new-room-form" class="new-room-form hidden">
-        <input id="new-room-name" type="text" placeholder="Yeni oda adı" required>
-        <button type="submit">+</button>
+        <input id="new-room-name" type="text" placeholder="Yeni oda adı" title="Başına emoji koyarsan oda simgesi olur" required>
+        <button type="submit" class="primary-btn">Oda ekle</button>
       </form>
     </aside>
 
     <main id="chat-panel" class="chat-panel hidden">
-      <div class="chat-header">
-        <button id="back-to-rooms" class="back-btn" type="button">←</button>
-        <div class="chat-header-title">
-          <span id="current-room-name"></span>
-          <button id="room-settings-btn" class="room-settings-btn hidden" type="button" title="Oda ayarları">⚙</button>
-        </div>
-      </div>
-      <div id="message-list" class="message-list"></div>
+      <header class="chat-header">
+        <button id="back-to-rooms" class="back-btn icon-btn" type="button" aria-label="Odalara dön">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <span id="current-room-avatar" class="magnet magnet-sm" aria-hidden="true"></span>
+        <h2 id="current-room-name" class="chat-title"></h2>
+        <button id="room-settings-btn" class="icon-btn hidden" type="button" title="Oda ayarları" aria-label="Oda ayarları">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
+        </button>
+      </header>
+      <div id="message-list" class="message-list" aria-live="polite"></div>
       <p id="send-error" class="send-error hidden" role="status"></p>
-      <form id="message-form" class="message-form">
-        <button id="attach-btn" type="button" title="Dosya ekle">📎</button>
+      <form id="message-form" class="composer">
+        <button id="attach-btn" class="composer-attach" type="button" title="Fotoğraf ya da dosya ekle" aria-label="Fotoğraf ya da dosya ekle">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
         <input id="file-input" type="file" hidden>
-        <input id="message-input" type="text" placeholder="Mesaj yaz..." autocomplete="off">
-        <button type="submit">Gönder</button>
+        <textarea id="message-input" rows="1" placeholder="Mesaj yaz" autocomplete="off" aria-label="Mesaj"></textarea>
+        <button id="send-btn" class="composer-send" type="submit" aria-label="Gönder">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/></svg>
+        </button>
       </form>
     </main>
+    <div class="chat-placeholder" aria-hidden="true">
+      <p>Sohbete başlamak için soldan bir oda seç.</p>
+    </div>
   </div>
 
   <div id="account-modal" class="modal hidden" aria-hidden="true">

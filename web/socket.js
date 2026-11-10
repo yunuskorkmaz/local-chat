@@ -49,7 +49,7 @@ export function connectSocket(roomId) {
       return;
     }
     const atBottom = isScrolledToBottom();
-    if (renderMessage(msg) && (atBottom || isMine(msg))) scrollToBottom();
+    if (renderMessage(msg, { animate: true }) && (atBottom || isMine(msg))) scrollToBottom();
     notify(msg);
   });
 
