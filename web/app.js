@@ -1,8 +1,10 @@
 import {
   state, writeStorage, isGuest, isAdmin, isLoggedIn, guestName, setStatus, canWriteInCurrentRoom,
 } from './state.js?v=__ASSET_VERSION__';
-import { loadRooms, renderRoomList, paintMagnet, applyRoomColor, roomLabel } from './rooms.js?v=__ASSET_VERSION__';
-import { loadMessages } from './messages.js?v=__ASSET_VERSION__';
+import {
+  loadRooms, renderRoomList, paintMagnet, applyRoomColor, roomLabel, startRoomRefresh, stopRoomRefresh,
+} from './rooms.js?v=__ASSET_VERSION__';
+import { loadMessages, noteRead } from './messages.js?v=__ASSET_VERSION__';
 import { connectSocket, disconnectSocket, resumeIfStale } from './socket.js?v=__ASSET_VERSION__';
 import {
   closeAccountModal, closeRoomSettings, roomSettingsOpen, loadUsers, loadRoomAccess,
@@ -103,6 +105,7 @@ async function showApp() {
   app.classList.remove('hidden');
   applyRoleUI();
   await loadRooms();
+  startRoomRefresh();
   if (isAdmin()) {
     await loadUsers();
   }
@@ -139,6 +142,7 @@ guestContinue.addEventListener('click', () => {
 logoutBtn.addEventListener('click', async () => {
   await fetch('/api/logout', { method: 'POST' });
   state.currentRoomId = null;
+  stopRoomRefresh();
   disconnectSocket();
   state.seenMessageIds.clear();
   state.me = { role: 'guest' };
@@ -171,7 +175,10 @@ async function openRoom(room) {
 
 backToRooms.addEventListener('click', () => {
   app.classList.remove('show-chat');
+  loadRooms();
 });
+
+document.addEventListener('visibilitychange', noteRead);
 
 document.addEventListener('visibilitychange', resumeIfStale);
 window.addEventListener('online', resumeIfStale);

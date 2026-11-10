@@ -1,5 +1,5 @@
-import { state, isMine } from './state.js?v=__ASSET_VERSION__';
-import { loadMessages, renderMessage, isScrolledToBottom, scrollToBottom, notify } from './messages.js?v=__ASSET_VERSION__';
+import { state } from './state.js?v=__ASSET_VERSION__';
+import { loadMessages, receiveMessage, notify } from './messages.js?v=__ASSET_VERSION__';
 
 export function disconnectSocket() {
   state.socketGeneration += 1;
@@ -48,8 +48,7 @@ export function connectSocket(roomId) {
       notify(msg);
       return;
     }
-    const atBottom = isScrolledToBottom();
-    if (renderMessage(msg, { animate: true }) && (atBottom || isMine(msg))) scrollToBottom();
+    receiveMessage(msg);
     notify(msg);
   });
 

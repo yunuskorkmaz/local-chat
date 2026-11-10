@@ -1,5 +1,6 @@
 import { getJSON } from './api.js?v=__ASSET_VERSION__';
-import { state, isMine, canWriteInCurrentRoom } from './state.js?v=__ASSET_VERSION__';
+import { state, isMine, canWriteInCurrentRoom, isChatVisible } from './state.js?v=__ASSET_VERSION__';
+import { markRead, noteMessage } from './rooms.js?v=__ASSET_VERSION__';
 
 const messageList = document.getElementById('message-list');
 
@@ -50,7 +51,31 @@ export async function loadMessages(roomId, { replace }) {
   flushPendingMessages(roomId);
   showEmptyState();
   scrollToBottom();
+  noteRead();
 }
+
+// Açık oda görünür ve en alttaysa okunan son mesajı bildirir.
+export function noteRead() {
+  if (!isChatVisible() || !isScrolledToBottom()) return;
+  markRead(state.currentRoomId, state.newestId);
+}
+
+// Socket'ten ya da gönderim yanıtından gelen yeni mesaj.
+export function receiveMessage(msg, { animate = true } = {}) {
+  noteMessage(msg);
+  if (msg.room_id !== state.currentRoomId) return false;
+  const atBottom = isScrolledToBottom();
+  const rendered = renderMessage(msg, { animate });
+  if (rendered && (atBottom || isMine(msg))) scrollToBottom();
+  noteRead();
+  return rendered;
+}
+
+let scrollReadTimer = null;
+messageList.addEventListener('scroll', () => {
+  clearTimeout(scrollReadTimer);
+  scrollReadTimer = setTimeout(noteRead, 150);
+}, { passive: true });
 
 // Son görülen mesajdan sonrakileri sayfa sayfa çeker. Uzun bir kopukluktan
 // sonra fazla birikmişse odayı baştan yükler.
@@ -68,7 +93,9 @@ export async function loadNewer(roomId) {
     if (token !== state.roomLoadToken || state.currentRoomId !== roomId) return;
     const atBottom = isScrolledToBottom();
     const rendered = messages.reduce((count, msg) => count + (renderMessage(msg) ? 1 : 0), 0);
+    if (messages.length > 0) noteMessage(messages[messages.length - 1]);
     if (rendered > 0 && atBottom) scrollToBottom();
+    noteRead();
     if (messages.length < NEWER_PAGE_SIZE) return;
   }
   return loadMessages(roomId, { replace: true });

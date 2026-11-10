@@ -102,6 +102,14 @@ export function canWriteInCurrentRoom() {
   return !!(room && room.guest_can_write);
 }
 
+// Açık oda gerçekten ekranda mı: sekme görünür ve (telefonda) sohbet paneli
+// liste ekranının arkasında gizli değil.
+export function isChatVisible() {
+  if (!state.currentRoomId || document.visibilityState !== 'visible') return false;
+  const panel = document.getElementById('chat-panel');
+  return !!panel && panel.getClientRects().length > 0;
+}
+
 export function setStatus(el, text, kind) {
   if (!text) {
     el.classList.add('hidden');
