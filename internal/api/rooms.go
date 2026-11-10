@@ -24,6 +24,7 @@ type roomResponse struct {
 	GuestCanView    bool                 `json:"guest_can_view"`
 	GuestCanWrite   bool                 `json:"guest_can_write"`
 	UnreadCount     int                  `json:"unread_count"`
+	Muted           bool                 `json:"muted"`
 	LatestMessageID int64                `json:"latest_message_id"`
 	LastMessage     *lastMessageResponse `json:"last_message"`
 }
@@ -31,6 +32,7 @@ type roomResponse struct {
 func toRoomSummaryResponse(s db.RoomSummary) roomResponse {
 	resp := toRoomResponse(s.Room)
 	resp.UnreadCount = s.UnreadCount
+	resp.Muted = s.Muted
 	resp.LatestMessageID = s.LatestMessageID
 	if s.LastMessage != nil {
 		resp.LastMessage = &lastMessageResponse{
