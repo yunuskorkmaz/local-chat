@@ -68,6 +68,9 @@ Açık tema (porselen):
 | slate | `#5E6B6D` | ikincil metin, zaman |
 | line | `#DDE2DE` | ayraçlar, kenarlıklar |
 
+Varsayılan tema koyu (kullanıcı kararı, 2026-11-10); açık tema hesap
+başlığındaki düğmeyle seçilir ve tercih saklanır.
+
 Koyu tema: zemin `#172022`, panel `#202B2E`, metin `#E6ECEA`, ikincil
 `#93A19F`, çizgi `#2E3B3E`.
 
