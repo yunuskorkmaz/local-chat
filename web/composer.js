@@ -6,6 +6,29 @@ const messageInput = document.getElementById('message-input');
 const sendError = document.getElementById('send-error');
 const attachBtn = document.getElementById('attach-btn');
 const fileInput = document.getElementById('file-input');
+const sendBtn = document.getElementById('send-btn');
+
+// Masaüstünde Enter gönderir, Shift+Enter satır atlatır; dokunmatik
+// klavyede Enter her zaman satır atlatır, gönderme düğmeyle yapılır.
+const enterSends = window.matchMedia('(pointer: fine)').matches;
+
+// Boş alan CSS'teki tek satır yüksekliğine döner; panel gizliyken
+// scrollHeight 0 olduğu için ölçüm yalnız içerik varken yapılır.
+export function autosizeInput() {
+  messageInput.style.height = '';
+  if (messageInput.value && messageInput.scrollHeight > messageInput.clientHeight) {
+    messageInput.style.height = `${messageInput.scrollHeight + 2}px`;
+  }
+  sendBtn.disabled = messageInput.value.trim() === '';
+}
+
+messageInput.addEventListener('input', autosizeInput);
+messageInput.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !enterSends) return;
+  e.preventDefault();
+  messageForm.requestSubmit();
+});
+autosizeInput();
 
 messageForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -14,6 +37,7 @@ messageForm.addEventListener('submit', async (e) => {
   if (!content || !state.currentRoomId) return;
   const roomId = state.currentRoomId;
   messageInput.value = '';
+  autosizeInput();
   try {
     const res = await fetch(`/api/rooms/${roomId}/messages`, {
       method: 'POST',
@@ -24,9 +48,10 @@ messageForm.addEventListener('submit', async (e) => {
     // Socket kapalıyken de gönderen mesajını görsün diye yanıttan çizilir;
     // yayından gelen kopya id ile elenir.
     const msg = await res.json();
-    if (state.currentRoomId === roomId && renderMessage(msg)) scrollToBottom();
+    if (state.currentRoomId === roomId && renderMessage(msg, { animate: true })) scrollToBottom();
   } catch {
     messageInput.value = content;
+    autosizeInput();
     showSendError('Mesaj gönderilemedi, tekrar dene');
   }
 });
@@ -49,7 +74,7 @@ fileInput.addEventListener('change', async () => {
     const res = await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', body: form });
     if (!res.ok) throw new Error(String(res.status));
     const msg = await res.json();
-    if (state.currentRoomId === roomId && renderMessage(msg)) scrollToBottom();
+    if (state.currentRoomId === roomId && renderMessage(msg, { animate: true })) scrollToBottom();
   } catch {
     showSendError('Dosya gönderilemedi, tekrar dene');
   }

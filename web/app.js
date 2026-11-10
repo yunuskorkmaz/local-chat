@@ -1,7 +1,7 @@
 import {
   state, writeStorage, isGuest, isAdmin, isLoggedIn, guestName, setStatus, canWriteInCurrentRoom,
 } from './state.js?v=__ASSET_VERSION__';
-import { loadRooms, renderRoomList } from './rooms.js?v=__ASSET_VERSION__';
+import { loadRooms, renderRoomList, paintMagnet, applyRoomColor, roomLabel } from './rooms.js?v=__ASSET_VERSION__';
 import { loadMessages } from './messages.js?v=__ASSET_VERSION__';
 import { connectSocket, disconnectSocket, resumeIfStale } from './socket.js?v=__ASSET_VERSION__';
 import {
@@ -24,6 +24,7 @@ const newRoomForm = document.getElementById('new-room-form');
 const chatPanel = document.getElementById('chat-panel');
 const messageForm = document.getElementById('message-form');
 const currentRoomName = document.getElementById('current-room-name');
+const currentRoomAvatar = document.getElementById('current-room-avatar');
 const backToRooms = document.getElementById('back-to-rooms');
 const themeToggle = document.getElementById('theme-toggle');
 const attachBtn = document.getElementById('attach-btn');
@@ -33,19 +34,19 @@ const adminTabs = document.querySelectorAll('.admin-tab');
 state.hooks.applyRoleUI = applyRoleUI;
 state.hooks.openRoom = openRoom;
 
+// Varsayılan tema koyu; kullanıcı açığı seçerse tercih saklanır. İlk boyamada
+// yanıp sönme olmasın diye index.html'deki satır içi script de aynısını yapar.
 applyTheme();
 
 function applyTheme() {
-  if (state.theme) {
-    document.documentElement.setAttribute('data-theme', state.theme);
-  }
+  document.documentElement.setAttribute('data-theme', state.theme === 'light' ? 'light' : 'dark');
 }
 
 themeToggle.addEventListener('click', () => {
-  const current = document.documentElement.getAttribute('data-theme') ||
-    (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
   const next = current === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#172022' : '#F2F4F1');
   state.theme = next;
   writeStorage('chatTheme', next);
 });
@@ -151,7 +152,9 @@ logoutBtn.addEventListener('click', async () => {
 
 async function openRoom(room) {
   state.currentRoomId = room.id;
-  currentRoomName.textContent = room.name;
+  currentRoomName.textContent = roomLabel(room.name);
+  paintMagnet(currentRoomAvatar, room);
+  applyRoomColor(chatPanel, room.id);
   chatPanel.classList.remove('hidden');
   app.classList.add('show-chat');
   applyRoleUI();
