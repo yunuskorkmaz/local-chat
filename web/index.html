@@ -76,10 +76,18 @@
         </button>
       </header>
       <div id="message-list" class="message-list" aria-live="polite"></div>
+      <p id="typing-indicator" class="typing-indicator hidden" role="status"></p>
       <p id="send-error" class="send-error hidden" role="status"></p>
       <div id="upload-progress" class="upload-progress hidden" role="status">
         <span id="upload-progress-label">Gönderiliyor</span>
         <span class="upload-bar"><span id="upload-progress-fill"></span></span>
+      </div>
+      <div id="composer-mode" class="composer-mode hidden">
+        <div class="composer-mode-text">
+          <span id="composer-mode-title" class="composer-mode-title"></span>
+          <span id="composer-mode-preview" class="composer-mode-preview"></span>
+        </div>
+        <button id="composer-mode-cancel" class="icon-btn" type="button" aria-label="Vazgeç">×</button>
       </div>
       <form id="message-form" class="composer">
         <button id="attach-btn" class="composer-attach" type="button" title="Fotoğraf ya da dosya ekle" aria-label="Fotoğraf ya da dosya ekle">
@@ -94,6 +102,14 @@
     </main>
     <div class="chat-placeholder" aria-hidden="true">
       <p>Sohbete başlamak için soldan bir oda seç.</p>
+    </div>
+  </div>
+
+  <div id="message-menu" class="message-menu" hidden>
+    <div class="menu-scrim"></div>
+    <div class="menu-body" role="menu">
+      <div id="menu-reactions" class="menu-reactions"></div>
+      <div id="menu-actions" class="menu-actions"></div>
     </div>
   </div>
 
