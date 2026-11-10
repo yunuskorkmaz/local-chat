@@ -17,6 +17,7 @@ type fileResponse struct {
 	ID           int64  `json:"id"`
 	OriginalName string `json:"original_name"`
 	SizeBytes    int64  `json:"size_bytes"`
+	IsImage      bool   `json:"is_image"`
 }
 
 type messageResponse struct {
@@ -35,7 +36,10 @@ func toMessageResponse(m db.MessageView) messageResponse {
 		Type: m.Type, Content: m.Content, CreatedAt: m.CreatedAt,
 	}
 	if m.File != nil {
-		resp.File = &fileResponse{ID: m.File.ID, OriginalName: m.File.OriginalName, SizeBytes: m.File.SizeBytes}
+		resp.File = &fileResponse{
+			ID: m.File.ID, OriginalName: m.File.OriginalName, SizeBytes: m.File.SizeBytes,
+			IsImage: db.IsImageName(m.File.OriginalName),
+		}
 	}
 	return resp
 }

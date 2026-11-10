@@ -134,9 +134,53 @@ func DownloadFileHandler(conn *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", file.OriginalName))
-		http.ServeFile(w, r, file.StoredPath)
+		serveStoredFile(w, r, file, r.URL.Query().Get("inline") == "1")
 	}
+}
+
+// inlineImageTypes are the sniffed types a browser may render from an <img>.
+// SVG is excluded on purpose: it can carry script.
+var inlineImageTypes = map[string]bool{
+	"image/png":  true,
+	"image/jpeg": true,
+	"image/gif":  true,
+	"image/webp": true,
+}
+
+// serveStoredFile sends an uploaded file. The type is decided from the bytes,
+// never from the user-chosen name, and anything that is not a known raster
+// image is sent as an opaque download so a disguised HTML file cannot run
+// on this origin.
+func serveStoredFile(w http.ResponseWriter, r *http.Request, file db.FileRecord, inline bool) {
+	f, err := os.Open(file.StoredPath)
+	if err != nil {
+		http.Error(w, "file not found", http.StatusNotFound)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		http.Error(w, "file not found", http.StatusNotFound)
+		return
+	}
+
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(f, head)
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		http.Error(w, "failed to read file", http.StatusInternalServerError)
+		return
+	}
+	sniffed := http.DetectContentType(head[:n])
+
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if inline && inlineImageTypes[sniffed] {
+		w.Header().Set("Content-Type", sniffed)
+		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", file.OriginalName))
+	} else {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", file.OriginalName))
+	}
+	http.ServeContent(w, r, file.OriginalName, info.ModTime(), f)
 }
 
 func randomFileName(originalName string) (string, error) {
