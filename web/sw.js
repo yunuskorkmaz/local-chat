@@ -1,10 +1,17 @@
 const SHARE_CACHE = 'share-target-cache';
-const SHELL_CACHE = 'app-shell-v1';
+const SHELL_CACHE = 'app-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/style.css',
   '/app.js',
+  '/state.js',
+  '/api.js',
+  '/socket.js',
+  '/rooms.js',
+  '/messages.js',
+  '/composer.js',
+  '/admin.js',
   '/share.html',
   '/share.js',
   '/manifest.json',
