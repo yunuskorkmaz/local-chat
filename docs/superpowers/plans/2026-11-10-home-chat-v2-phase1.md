@@ -232,11 +232,12 @@ func ListRoomSummaries(conn *sql.DB, userID int64, username, role string) ([]Roo
 ### Task 7: Satır içi resim servisi
 
 **Files:**
-- Modify: `internal/api/files.go`, `internal/api/files_test.go`, `internal/api/messages.go`
+- Modify: `internal/api/files.go`, `internal/api/files_test.go`, `internal/api/messages.go`, `internal/api/config.go`, `internal/api/config_test.go`, `cmd/server/main.go`
 
 **Interfaces:**
 - Consumes: `db.IsImageName` (Task 5).
 - Produces: `fileResponse.IsImage bool` json `is_image`.
+- Produces: `ConfigHandler(maxFileSizeBytes int64)` — yanıta `max_file_size_bytes` eklenir (bugün yalnız `guest_login` dönüyor); `main.go` `cfg.MaxFileSizeBytes` geçer. Test: `config_test.go`'da alanın değeri.
 - Produces: `GET /api/files/{fileID}?inline=1` — dosyanın ilk 512 baytı `http.DetectContentType`; sonuç izinli MIME'lardan biriyse `Content-Type` o değer, `Content-Disposition: inline; filename=%q`, `X-Content-Type-Options: nosniff`; değilse bugünkü `attachment`. `inline` yoksa davranış değişmez ama `X-Content-Type-Options: nosniff` her yanıta eklenir. Disk dosyası yoksa 404.
 
 - [ ] **Step 1: Failing tests** (`files_test.go`):
@@ -258,7 +259,7 @@ func ListRoomSummaries(conn *sql.DB, userID int64, username, role string) ([]Roo
 - Modify: `web/messages.js`, `web/composer.js`, `web/index.html`, `web/style.css`, `web/sw.js` (`SHELL_ASSETS` + `viewer.js`)
 
 **Interfaces:**
-- Consumes: `is_image`, `?inline=1` (Task 7); `/api/config` maksimum dosya boyutu alanı (mevcut).
+- Consumes: `is_image`, `?inline=1`, `/api/config` `max_file_size_bytes` (Task 7).
 - Produces: `openViewer({src, name, downloadUrl})`, `closeViewer()` (export, `viewer.js`).
 
 - [ ] **Step 1:** `renderMessage`: `msg.file.is_image` ise `<button class="image-bubble"><img loading="lazy" decoding="async" src="/api/files/ID?inline=1" alt="ad"></button>`; CSS `max-width: min(260px, 70vw)`, `max-height: 320px`, `object-fit: cover`, yuvarlatılmış. Render öncesi `isScrolledToBottom()` sonucu yakalanır; `img.load`'da o zaman alttaysa `scrollToBottom()`. `img.error` → buton, bugünkü `📎 ad` linkiyle değiştirilir.
