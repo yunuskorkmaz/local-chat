@@ -44,7 +44,7 @@ func main() {
 	go cleanup.Run(conn, cfg.RetentionDays, time.Hour, stop)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/config", api.ConfigHandler())
+	mux.HandleFunc("GET /api/config", api.ConfigHandler(cfg.MaxFileSizeBytes))
 	mux.HandleFunc("POST /api/login", api.LoginHandler(conn, cfg.SessionSecret))
 	mux.HandleFunc("POST /api/logout", api.LogoutHandler())
 	mux.HandleFunc("GET /api/me", api.MeHandler())
