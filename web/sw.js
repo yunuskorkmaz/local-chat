@@ -13,6 +13,7 @@ const SHELL_ASSETS = [
   '/composer.js',
   '/admin.js',
   '/viewer.js',
+  '/interactions.js',
   '/share.html',
   '/share.js',
   '/manifest.json',

@@ -2,6 +2,7 @@ import { getJSON } from './api.js?v=__ASSET_VERSION__';
 import { state, isMine, canWriteInCurrentRoom, isChatVisible } from './state.js?v=__ASSET_VERSION__';
 import { markRead, noteMessage } from './rooms.js?v=__ASSET_VERSION__';
 import { openViewer } from './viewer.js?v=__ASSET_VERSION__';
+import { attachBubbleActions, buildReactions, buildQuote, clearTyping } from './interactions.js?v=__ASSET_VERSION__';
 
 const messageList = document.getElementById('message-list');
 
@@ -94,6 +95,7 @@ export function noteRead() {
 export function receiveMessage(msg, { animate = true } = {}) {
   noteMessage(msg);
   if (msg.room_id !== state.currentRoomId) return false;
+  clearTyping(msg.sender_name);
   if (state.initialLoadPending || state.catchingUp || state.loadedRoomId !== msg.room_id) {
     state.pendingMessages.push(msg);
     return false;
@@ -200,6 +202,7 @@ function prependMessages(messages) {
   let prev = null;
   fresh.forEach((msg) => {
     state.seenMessageIds.add(msg.id);
+    state.messagesById.set(msg.id, msg);
     fragment.append(...buildMessageNodes(prev, msg));
     prev = msg;
   });
@@ -243,6 +246,7 @@ export function clearMessages() {
   state.loadedRoomId = null;
   state.stuckToBottom = true;
   state.seenMessageIds.clear();
+  state.messagesById.clear();
   state.lastRendered = null;
   state.firstRendered = null;
   state.oldestId = null;
@@ -294,6 +298,7 @@ export function renderMessage(msg, { animate = false } = {}) {
     state.seenMessageIds.add(msg.id);
   }
   clearEmptyState();
+  if (msg.id != null) state.messagesById.set(msg.id, msg);
   const nodes = buildMessageNodes(state.lastRendered, msg);
   if (animate) nodes[nodes.length - 1].classList.add('enter');
   messageList.append(...nodes);
@@ -326,14 +331,32 @@ export function buildMessageNodes(prev, msg) {
     nodes.push(who);
   }
 
+  nodes.push(buildBubble(msg, startsGroup));
+  return nodes;
+}
+
+// Tek bir mesaj balonunu üretir; düzenleme, silme ve tepki geldiğinde aynı
+// fonksiyonla yerinde yeniden çizilir.
+export function buildBubble(msg, startsGroup) {
+  const mine = isMine(msg);
   const bubble = document.createElement('div');
   bubble.className = 'bubble ' + (mine ? 'self' : 'other') + (startsGroup ? ' group-start' : '');
   if (msg.id != null) bubble.dataset.messageId = String(msg.id);
 
   const time = document.createElement('span');
   time.className = 'bubble-time';
-  time.textContent = formatTime(msg.created_at);
+  time.textContent = formatTime(msg.created_at) + (msg.edited_at && !msg.deleted ? ' · düzenlendi' : '');
 
+  if (msg.deleted) {
+    bubble.classList.add('deleted');
+    const text = document.createElement('span');
+    text.textContent = 'Bu mesaj silindi';
+    bubble.appendChild(text);
+    bubble.appendChild(time);
+    return bubble;
+  }
+
+  if (msg.reply_to) bubble.appendChild(buildQuote(msg.reply_to));
   if (msg.type === 'file' && msg.file && msg.file.is_image) {
     bubble.classList.add('has-image');
     bubble.appendChild(renderImage(msg, bubble));
@@ -345,8 +368,40 @@ export function buildMessageNodes(prev, msg) {
     bubble.appendChild(text);
   }
   bubble.appendChild(time);
-  nodes.push(bubble);
-  return nodes;
+  if (msg.reactions && msg.reactions.length > 0) {
+    bubble.classList.add('has-reactions');
+    bubble.appendChild(buildReactions(msg));
+  }
+  attachBubbleActions(bubble, msg);
+  return bubble;
+}
+
+// Sunucudan gelen değişikliği (düzenleme, silme, tepki) ekrandaki balona
+// yansıtır. Balon henüz yüklenmemişse yoksayılır; yükleme son hâli getirir.
+export function updateMessage(msg) {
+  const old = messageList.querySelector(`.bubble[data-message-id="${msg.id}"]`);
+  if (!old) return;
+  const wasStuck = isScrolledToBottom();
+  const next = buildBubble(msg, old.classList.contains('group-start'));
+  old.replaceWith(next);
+  state.messagesById.set(msg.id, msg);
+  if (state.firstRendered?.id === msg.id) state.firstRendered = msg;
+  if (state.lastRendered?.id === msg.id) state.lastRendered = msg;
+  if (msg.deleted) {
+    messageList.querySelectorAll(`.quote[data-reply-id="${msg.id}"]`).forEach((quote) => {
+      quote.querySelector('.quote-text').textContent = 'Silinmiş mesaj';
+    });
+  }
+  if (wasStuck) scrollToBottom();
+}
+
+// Alıntıya dokunulunca asıl mesaja kayar; yüklü değilse alıntı yalnız görünür.
+export function jumpToMessage(id) {
+  const target = messageList.querySelector(`.bubble[data-message-id="${id}"]`);
+  if (!target) return;
+  target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  target.classList.add('flash');
+  setTimeout(() => target.classList.remove('flash'), 1200);
 }
 
 function renderImage(msg, bubble) {

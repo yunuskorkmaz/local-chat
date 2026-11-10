@@ -1,6 +1,8 @@
 import { state, isGuest, guestName, canWriteInCurrentRoom } from './state.js?v=__ASSET_VERSION__';
 import { receiveMessage } from './messages.js?v=__ASSET_VERSION__';
-import { getJSON } from './api.js?v=__ASSET_VERSION__';
+import { updateMessage } from './messages.js?v=__ASSET_VERSION__';
+import { sendTyping } from './socket.js?v=__ASSET_VERSION__';
+import { getJSON, sendJSON } from './api.js?v=__ASSET_VERSION__';
 
 const messageForm = document.getElementById('message-form');
 const messageInput = document.getElementById('message-input');
@@ -23,8 +25,54 @@ export function autosizeInput() {
   sendBtn.disabled = messageInput.value.trim() === '';
 }
 
-messageInput.addEventListener('input', autosizeInput);
+const modeBar = document.getElementById('composer-mode');
+const modeTitle = document.getElementById('composer-mode-title');
+const modePreview = document.getElementById('composer-mode-preview');
+
+// Yanıtlama ve düzenleme aynı çubuğu kullanır; ikisi aynı anda olamaz.
+export function setReply(msg) {
+  cancelComposerMode();
+  const preview = msg.type === 'file' ? (msg.file?.is_image ? '📷 Fotoğraf' : `📎 ${msg.file?.original_name || ''}`) : msg.content;
+  state.replyTo = { id: msg.id, sender_name: msg.sender_name, preview };
+  modeTitle.textContent = `Yanıtlanıyor: ${msg.sender_name}`;
+  modePreview.textContent = preview;
+  modeBar.classList.remove('hidden');
+  messageInput.focus();
+}
+
+export function startEdit(msg) {
+  cancelComposerMode();
+  state.editing = msg;
+  modeTitle.textContent = 'Mesajı düzenle';
+  modePreview.textContent = '';
+  modeBar.classList.remove('hidden');
+  messageInput.value = msg.content;
+  autosizeInput();
+  messageInput.focus();
+}
+
+export function cancelComposerMode() {
+  const wasEditing = !!state.editing;
+  state.replyTo = null;
+  state.editing = null;
+  modeBar.classList.add('hidden');
+  if (wasEditing) {
+    messageInput.value = '';
+    autosizeInput();
+  }
+}
+
+document.getElementById('composer-mode-cancel').addEventListener('click', cancelComposerMode);
+
+messageInput.addEventListener('input', () => {
+  autosizeInput();
+  if (!state.editing && messageInput.value) sendTyping();
+});
 messageInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (state.editing || state.replyTo)) {
+    cancelComposerMode();
+    return;
+  }
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !enterSends) return;
   e.preventDefault();
   messageForm.requestSubmit();
@@ -37,13 +85,23 @@ messageForm.addEventListener('submit', async (e) => {
   const content = messageInput.value.trim();
   if (!content || !state.currentRoomId) return;
   const roomId = state.currentRoomId;
+  if (state.editing) {
+    await submitEdit(content);
+    return;
+  }
+  const replyTo = state.replyTo;
   messageInput.value = '';
   autosizeInput();
+  cancelComposerMode();
   try {
     const res = await fetch(`/api/rooms/${roomId}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content, guest_name: isGuest() ? guestName() : undefined }),
+      body: JSON.stringify({
+        content,
+        guest_name: isGuest() ? guestName() : undefined,
+        reply_to_id: replyTo ? replyTo.id : undefined,
+      }),
     });
     if (!res.ok) throw new Error(String(res.status));
     // Socket kapalıyken de gönderen mesajını görsün diye yanıttan çizilir;
@@ -53,9 +111,21 @@ messageForm.addEventListener('submit', async (e) => {
   } catch {
     messageInput.value = content;
     autosizeInput();
+    if (replyTo) state.replyTo = replyTo;
     showSendError('Mesaj gönderilemedi. Bağlantını kontrol edip tekrar dene.');
   }
 });
+
+async function submitEdit(content) {
+  const msg = state.editing;
+  try {
+    const updated = await sendJSON('PATCH', `/api/messages/${msg.id}`, { content });
+    cancelComposerMode();
+    if (updated) updateMessage(updated);
+  } catch {
+    showSendError('Mesaj düzenlenemedi. Bağlantını kontrol edip tekrar dene.');
+  }
+}
 
 attachBtn.addEventListener('click', () => {
   if (!canWriteInCurrentRoom()) return;
@@ -120,6 +190,8 @@ fileInput.addEventListener('change', async () => {
   const form = new FormData();
   form.append('file', file);
   if (isGuest()) form.append('guest_name', guestName());
+  if (state.replyTo) form.append('reply_to_id', String(state.replyTo.id));
+  cancelComposerMode();
   showUploadProgress(0);
   try {
     const msg = await uploadFile(roomId, form);
@@ -132,6 +204,10 @@ fileInput.addEventListener('change', async () => {
     hideUploadProgress();
   }
 });
+
+export function showComposerError(text) {
+  showSendError(text);
+}
 
 export function showSendError(text) {
   sendError.textContent = text;

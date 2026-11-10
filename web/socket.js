@@ -1,5 +1,6 @@
-import { state } from './state.js?v=__ASSET_VERSION__';
-import { loadMessages, receiveMessage, notify } from './messages.js?v=__ASSET_VERSION__';
+import { state, isGuest, guestName } from './state.js?v=__ASSET_VERSION__';
+import { loadMessages, receiveMessage, updateMessage, notify } from './messages.js?v=__ASSET_VERSION__';
+import { showTyping } from './interactions.js?v=__ASSET_VERSION__';
 
 export function disconnectSocket() {
   state.socketGeneration += 1;
@@ -20,7 +21,8 @@ export function connectSocket(roomId) {
   const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
   let socket;
   try {
-    socket = new WebSocket(`${protocol}://${location.host}/ws/rooms/${roomId}`);
+    const guest = isGuest() ? `?guest_name=${encodeURIComponent(guestName())}` : '';
+    socket = new WebSocket(`${protocol}://${location.host}/ws/rooms/${roomId}${guest}`);
   } catch {
     scheduleReconnect(roomId, generation);
     return;
@@ -33,6 +35,7 @@ export function connectSocket(roomId) {
     state.reconnectAttempt = 0;
     // Kopan bağlantı yayın kaçırmış olabilir, birikeni çek.
     if (wasDropped) loadMessages(roomId, { replace: false });
+    if (document.visibilityState !== 'visible') sendVisibility(false);
   });
 
   socket.addEventListener('message', (event) => {
@@ -41,6 +44,14 @@ export function connectSocket(roomId) {
     try {
       msg = JSON.parse(event.data);
     } catch {
+      return;
+    }
+    if (msg.event === 'typing') {
+      if (msg.name) showTyping(msg.name);
+      return;
+    }
+    if (msg.event === 'message_updated') {
+      if (msg.message) updateMessage(msg.message);
       return;
     }
     receiveMessage(msg);
@@ -64,6 +75,26 @@ function scheduleReconnect(roomId, generation) {
     if (state.currentRoomId === roomId) connectSocket(roomId);
   }, delay);
 }
+
+const TYPING_SEND_INTERVAL_MS = 3000;
+let lastTypingSent = 0;
+
+// Yazarken en fazla 3 sn'de bir sunucuya "yazıyor" ipucu gider; sunucu da
+// kendi hız sınırını uygular.
+export function sendTyping() {
+  const now = Date.now();
+  if (now - lastTypingSent < TYPING_SEND_INTERVAL_MS || !socketIsOpen()) return;
+  lastTypingSent = now;
+  state.socket.send(JSON.stringify({ event: 'typing' }));
+}
+
+// Sayfa arka plana geçince sunucu bunu bilsin: o odanın push bildirimleri
+// donmuş bir socket yüzünden yutulmasın.
+export function sendVisibility(visible) {
+  if (socketIsOpen()) state.socket.send(JSON.stringify({ event: 'visibility', visible }));
+}
+
+document.addEventListener('visibilitychange', () => sendVisibility(document.visibilityState === 'visible'));
 
 export function socketIsOpen() {
   return !!state.socket && state.socket.readyState === WebSocket.OPEN;

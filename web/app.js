@@ -9,7 +9,8 @@ import { connectSocket, disconnectSocket, resumeIfStale } from './socket.js?v=__
 import {
   closeAccountModal, closeRoomSettings, roomSettingsOpen, loadUsers, loadRoomAccess,
 } from './admin.js?v=__ASSET_VERSION__';
-import './composer.js?v=__ASSET_VERSION__';
+import { cancelComposerMode } from './composer.js?v=__ASSET_VERSION__';
+import { resetTyping, closeMenu } from './interactions.js?v=__ASSET_VERSION__';
 
 const loginScreen = document.getElementById('login-screen');
 const loginForm = document.getElementById('login-form');
@@ -165,6 +166,9 @@ async function openRoom(room) {
   renderRoomList();
 
   state.pendingMessages = [];
+  cancelComposerMode();
+  resetTyping();
+  closeMenu();
   connectSocket(room.id);
   await loadMessages(room.id, { replace: true });
 
