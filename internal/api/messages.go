@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"local-chat/internal/auth"
 	"local-chat/internal/db"
@@ -53,6 +54,15 @@ func toMessageResponse(m db.MessageView) messageResponse {
 		ID: m.ID, RoomID: m.RoomID, SenderName: m.SenderName,
 		Type: m.Type, Content: m.Content, CreatedAt: m.CreatedAt,
 		EditedAt: m.EditedAt, Deleted: m.DeletedAt != 0,
+	}
+	if resp.Deleted {
+		// A deleted message keeps no text, file or reactions on the wire.
+		resp.Content = ""
+		if m.SenderUserID != 0 {
+			id := m.SenderUserID
+			resp.SenderUserID = &id
+		}
+		return resp
 	}
 	if m.SenderUserID != 0 {
 		id := m.SenderUserID
@@ -115,6 +125,11 @@ func ListMessagesHandler(conn *sql.DB) http.HandlerFunc {
 }
 
 const (
+	// maxMessageRunes caps one chat message; maxMessageBodyBytes leaves room
+	// for JSON escaping and the other fields.
+	maxMessageRunes     = 4000
+	maxMessageBodyBytes = 64 << 10
+
 	defaultMessagePageSize = 50
 	maxMessagePageSize     = 100
 )
@@ -181,13 +196,17 @@ func CreateMessageHandler(conn *sql.DB, hub *ws.Hub, notifiers ...MessageNotifie
 		}
 
 		var req createMessageRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMessageBodyBytes)).Decode(&req); err != nil {
 			http.Error(w, "invalid request body", http.StatusBadRequest)
 			return
 		}
 		req.Content = strings.TrimSpace(req.Content)
 		if req.Content == "" {
 			http.Error(w, "content is required", http.StatusBadRequest)
+			return
+		}
+		if utf8.RuneCountInString(req.Content) > maxMessageRunes {
+			http.Error(w, "message is too long", http.StatusBadRequest)
 			return
 		}
 

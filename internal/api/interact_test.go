@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -225,5 +226,82 @@ func TestReactionHandlers(t *testing.T) {
 	ev = f.lastEvent()
 	if r := ev["message"].(map[string]any)["reactions"]; r != nil && len(r.([]any)) != 0 {
 		t.Errorf("reaction still present: %+v", r)
+	}
+}
+
+func TestMessageLengthLimit(t *testing.T) {
+	f := newInteractFixture(t)
+	room := "/api/rooms/" + strconv.FormatInt(f.room.ID, 10) + "/messages"
+	ok := strings.Repeat("ğ", maxMessageRunes)
+	if rec := f.do(&f.ayse, http.MethodPost, room, `{"content":"`+ok+`"}`); rec.Code != http.StatusCreated {
+		t.Errorf("message at the limit: expected 201, got %d", rec.Code)
+	}
+	tooLong := strings.Repeat("a", maxMessageRunes+1)
+	if rec := f.do(&f.ayse, http.MethodPost, room, `{"content":"`+tooLong+`"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("message over the limit: expected 400, got %d", rec.Code)
+	}
+	huge := `{"content":"` + strings.Repeat("a", 1<<20) + `"}`
+	if rec := f.do(&f.ayse, http.MethodPost, room, huge); rec.Code != http.StatusRequestEntityTooLarge && rec.Code != http.StatusBadRequest {
+		t.Errorf("oversized body: expected 413 or 400, got %d", rec.Code)
+	}
+	m := f.post(&f.ayse, "kısa", "")
+	if rec := f.do(&f.ayse, http.MethodPatch, mp(m.ID), `{"content":"`+tooLong+`"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("edit over the limit: expected 400, got %d", rec.Code)
+	}
+}
+
+func TestEditAfterDeleteDoesNotResurrectContent(t *testing.T) {
+	f := newInteractFixture(t)
+	m := f.post(&f.ayse, "eski", "")
+	if _, err := db.DeleteMessage(f.db, m.ID, f.ayse.ID, false); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	// Silme ile düzenleme yarışını taklit et: satır silinmişken UPDATE çalışsın.
+	res, err := f.db.Exec(`UPDATE messages SET content = 'diriliş' WHERE id = ? AND deleted_at IS NULL`, m.ID)
+	if err != nil {
+		t.Fatalf("exec: %v", err)
+	}
+	if n, _ := res.RowsAffected(); n != 0 {
+		t.Fatal("guard clause must keep deleted rows untouched")
+	}
+	if rec := f.do(&f.ayse, http.MethodPatch, mp(m.ID), `{"content":"yeni"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("edit after delete: expected 404, got %d", rec.Code)
+	}
+}
+
+func TestUploadWithInvalidReplyIsRejectedBeforeStoringTheFile(t *testing.T) {
+	f := newInteractFixture(t)
+	dir := t.TempDir()
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/rooms/{roomID}/files", UploadFileHandler(f.db, f.hub, dir, 1<<20))
+
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, _ := w.CreateFormFile("file", "a.txt")
+	part.Write([]byte("x"))
+	w.WriteField("reply_to_id", "9999")
+	w.Close()
+	req := withAuth(httptest.NewRequest(http.MethodPost, "/api/rooms/"+strconv.FormatInt(f.room.ID, 10)+"/files", &body), f.ayse)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if entries, _ := os.ReadDir(filepath.Join(dir, "files")); len(entries) != 0 {
+		t.Errorf("rejected upload left %d file(s) on disk", len(entries))
+	}
+}
+
+func TestDeletedMessageResponseCarriesNoContent(t *testing.T) {
+	resp := toMessageResponse(db.MessageView{
+		ID: 1, Type: "text", Content: "sızmasın", DeletedAt: 5,
+		Reactions: []db.Reaction{{Emoji: "👍", Count: 1, ReactorKeys: []string{"u:1"}}},
+		File:      &db.FileRecord{ID: 3, OriginalName: "gizli.pdf"},
+	})
+	raw, _ := json.Marshal(resp)
+	if strings.Contains(string(raw), "sızmasın") || strings.Contains(string(raw), "gizli.pdf") || strings.Contains(string(raw), "reactions") {
+		t.Errorf("deleted message response leaks data: %s", raw)
 	}
 }

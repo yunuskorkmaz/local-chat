@@ -32,11 +32,23 @@ type WebPushSender struct {
 	Subject string
 }
 
+// sendClient talks to push services. A member chooses the endpoint URL, so it
+// must neither follow redirects (a hostile endpoint could bounce the request
+// to a device on the home network) nor wait forever (a few endpoints that
+// never answer would use up every send slot).
+var sendClient = &http.Client{
+	Timeout: 10 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
 func (s WebPushSender) Send(sub db.PushSubscription, payload []byte) (int, error) {
 	resp, err := webpush.SendNotification(payload, &webpush.Subscription{
 		Endpoint: sub.Endpoint,
 		Keys:     webpush.Keys{P256dh: sub.P256dh, Auth: sub.Auth},
 	}, &webpush.Options{
+		HTTPClient:      sendClient,
 		Subscriber:      s.Subject,
 		VAPIDPublicKey:  s.Keys.Public,
 		VAPIDPrivateKey: s.Keys.Private,
@@ -81,6 +93,10 @@ func (n *Notifier) NotifyMessage(msg db.MessageView) {
 }
 
 func (n *Notifier) notify(msg db.MessageView) {
+	// The message may have been deleted between storing and sending.
+	if current, err := db.GetMessage(n.conn, msg.ID); err != nil || current.DeletedAt != 0 {
+		return
+	}
 	subs, err := db.PushRecipients(n.conn, msg.RoomID, msg.SenderUserID)
 	if err != nil {
 		log.Printf("push: list recipients: %v", err)
@@ -148,16 +164,17 @@ func (n *Notifier) Shutdown(timeout time.Duration) {
 	}
 }
 
-// NormalizeSubject accepts "mailto:" or "https:" subjects and prefixes a bare
-// address, so a plain e-mail in VAPID_SUBJECT still produces a valid claim.
+// NormalizeSubject returns the VAPID subject in the form webpush-go expects:
+// an https: URL unchanged, otherwise a bare e-mail address (the library adds
+// "mailto:" itself, so passing it already prefixed would send "mailto:mailto:").
 func NormalizeSubject(subject string) string {
 	subject = strings.TrimSpace(subject)
 	switch {
 	case subject == "":
-		return "mailto:admin@localhost"
-	case strings.HasPrefix(subject, "mailto:"), strings.HasPrefix(subject, "https://"):
+		return "admin@localhost"
+	case strings.HasPrefix(subject, "https://"):
 		return subject
 	default:
-		return "mailto:" + subject
+		return strings.TrimPrefix(subject, "mailto:")
 	}
 }

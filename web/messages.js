@@ -139,6 +139,7 @@ export async function loadNewer(roomId) {
       if (rendered > 0 && atBottom) scrollToBottom();
       if (messages.length < NEWER_PAGE_SIZE) {
         outcome = 'done';
+        await refreshVisibleWindow(roomId, token);
         return;
       }
     }
@@ -155,6 +156,23 @@ export async function loadNewer(roomId) {
     }
   }
   if (outcome === 'too-many') loadMessages(roomId, { replace: true });
+}
+
+// Uzakta kalınan sürede yapılan düzenleme, silme ve tepkiler yeni mesaj
+// çekmekle gelmez; son pencere yeniden alınıp değişenler yerinde güncellenir.
+async function refreshVisibleWindow(roomId, token) {
+  let latest;
+  try {
+    latest = await getJSON(`/api/rooms/${roomId}/messages?limit=${PAGE_SIZE}`);
+  } catch {
+    return;
+  }
+  if (token !== state.roomLoadToken || state.currentRoomId !== roomId) return;
+  const signature = (m) => JSON.stringify([m.edited_at || 0, !!m.deleted, m.reactions || []]);
+  latest.forEach((msg) => {
+    const shown = state.messagesById.get(msg.id);
+    if (shown && signature(shown) !== signature(msg)) updateMessage(msg);
+  });
 }
 
 export async function loadOlder(roomId) {
@@ -379,6 +397,9 @@ export function buildBubble(msg, startsGroup) {
 // Sunucudan gelen değişikliği (düzenleme, silme, tepki) ekrandaki balona
 // yansıtır. Balon henüz yüklenmemişse yoksayılır; yükleme son hâli getirir.
 export function updateMessage(msg) {
+  // Yüklenirken ya da kaçırılanlar çekilirken bekleyen kopya da güncellenir,
+  // yoksa eski hâli (silinmiş metin dahil) ekrana basılırdı.
+  state.pendingMessages = state.pendingMessages.map((m) => (m.id === msg.id ? msg : m));
   const old = messageList.querySelector(`.bubble[data-message-id="${msg.id}"]`);
   if (!old) return;
   const wasStuck = isScrolledToBottom();

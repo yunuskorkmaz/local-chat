@@ -2,6 +2,7 @@ package push
 
 import (
 	"database/sql"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -219,5 +220,45 @@ func TestLoadOrCreateKeys_PersistsAcrossRestarts(t *testing.T) {
 	info, _ := os.Stat(filepath.Join(dir, "vapid.json"))
 	if info.Mode().Perm() != 0o600 {
 		t.Errorf("vapid.json mode = %v, want 0600", info.Mode().Perm())
+	}
+}
+
+// webpush-go prefixes "mailto:" itself unless the subject starts with
+// "https:", so the sender must be given the bare address.
+func TestNormalizeSubject(t *testing.T) {
+	cases := map[string]string{
+		"":                           "admin@localhost",
+		"  ":                         "admin@localhost",
+		"mailto:sen@ornek.com":       "sen@ornek.com",
+		"sen@ornek.com":              "sen@ornek.com",
+		"https://ornek.com/iletisim": "https://ornek.com/iletisim",
+	}
+	for in, want := range cases {
+		if got := NormalizeSubject(in); got != want {
+			t.Errorf("NormalizeSubject(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSenderClient_NeverFollowsRedirectsAndHasTimeout(t *testing.T) {
+	if sendClient.Timeout <= 0 || sendClient.Timeout > 30*time.Second {
+		t.Errorf("sendClient.Timeout = %v, want a short positive timeout", sendClient.Timeout)
+	}
+	req, _ := http.NewRequest(http.MethodPost, "http://192.168.1.1/x", nil)
+	if err := sendClient.CheckRedirect(req, nil); err != http.ErrUseLastResponse {
+		t.Errorf("CheckRedirect = %v, want http.ErrUseLastResponse", err)
+	}
+}
+
+func TestNotifier_SkipsMessageDeletedBeforeSending(t *testing.T) {
+	f := newFixture(t)
+	m := f.message(t, "ayse", "gizli")
+	if _, err := db.DeleteMessage(f.conn, m.ID, f.users["ayse"].ID, false); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	f.n.NotifyMessage(m)
+	f.n.Wait()
+	if got := f.sender.endpoints(); len(got) != 0 {
+		t.Errorf("deleted message was pushed to %v", got)
 	}
 }

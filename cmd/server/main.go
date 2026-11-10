@@ -94,7 +94,9 @@ func main() {
 	// push notifications a few seconds to go out.
 	shutdown := make(chan os.Signal, 1)
 	signal.Notify(shutdown, syscall.SIGINT, syscall.SIGTERM)
+	serverStopped := make(chan struct{})
 	go func() {
+		defer close(serverStopped)
 		<-shutdown
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -105,5 +107,8 @@ func main() {
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
+	// ListenAndServe returns as soon as Shutdown starts; wait until handlers
+	// have finished before draining notifications and closing the database.
+	<-serverStopped
 	notifier.Shutdown(5 * time.Second)
 }

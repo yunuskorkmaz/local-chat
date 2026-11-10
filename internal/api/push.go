@@ -4,8 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"local-chat/internal/auth"
 	"local-chat/internal/db"
@@ -26,6 +28,20 @@ func notifyAll(notifiers []MessageNotifier, msg db.MessageView) {
 }
 
 const maxPushFieldBytes = 2048
+
+// publicPushHost accepts only DNS names with a dot. Real push services
+// (FCM, Mozilla, Apple, Windows) all have one; IP literals, "localhost" and
+// single-label LAN names are refused so a stored endpoint cannot point the
+// server at a device on the home network.
+func publicPushHost(host string) bool {
+	if host == "" || !strings.Contains(host, ".") || strings.EqualFold(host, "localhost") {
+		return false
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return false
+	}
+	return true
+}
 
 func PushKeyHandler(publicKey string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +72,7 @@ func PushSubscribeHandler(conn *sql.DB) http.HandlerFunc {
 			return
 		}
 		u, err := url.Parse(req.Endpoint)
-		if err != nil || u.Scheme != "https" || u.Host == "" || len(req.Endpoint) > maxPushFieldBytes {
+		if err != nil || u.Scheme != "https" || !publicPushHost(u.Hostname()) || len(req.Endpoint) > maxPushFieldBytes {
 			http.Error(w, "invalid endpoint", http.StatusBadRequest)
 			return
 		}

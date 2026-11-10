@@ -40,6 +40,15 @@ export function setReply(msg) {
   messageInput.focus();
 }
 
+// Gönderilemeyen yanıtın çubuğu geri gelir; yoksa sonraki mesaj sessizce
+// yanıt olarak gider.
+function restoreReply(reply) {
+  state.replyTo = reply;
+  modeTitle.textContent = `Yanıtlanıyor: ${reply.sender_name}`;
+  modePreview.textContent = reply.preview;
+  modeBar.classList.remove('hidden');
+}
+
 export function startEdit(msg) {
   cancelComposerMode();
   state.editing = msg;
@@ -111,7 +120,7 @@ messageForm.addEventListener('submit', async (e) => {
   } catch {
     messageInput.value = content;
     autosizeInput();
-    if (replyTo) state.replyTo = replyTo;
+    if (replyTo && state.currentRoomId === roomId) restoreReply(replyTo);
     showSendError('Mesaj gönderilemedi. Bağlantını kontrol edip tekrar dene.');
   }
 });
