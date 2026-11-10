@@ -17,6 +17,11 @@ export const state = {
   initialLoadPending: false,
   pendingMessages: [],
   lastRendered: null,
+  firstRendered: null,
+  oldestId: null,
+  newestId: null,
+  hasOlder: false,
+  olderLoading: false,
   // Modüller arası döngüsel import'u önlemek için app.js'in doldurduğu
   // geri çağırmalar.
   hooks: {

@@ -115,3 +115,38 @@ func TestStaticHandler_StampsAssetVersionIntoJSAndCSS(t *testing.T) {
 		}
 	}
 }
+
+// A stamped file's body changes whenever any asset changes, even if the file
+// itself did not; a conditional request must not get a 304 for the old body.
+func TestStaticHandler_VersionedAssetRevalidatesAcrossVersions(t *testing.T) {
+	dir := writeWebDir(t)
+	if err := os.WriteFile(filepath.Join(dir, "mod.js"), []byte(`import './api.js?v=__ASSET_VERSION__';`), 0o644); err != nil {
+		t.Fatalf("write mod.js: %v", err)
+	}
+	first := httptest.NewRecorder()
+	StaticHandler(dir).ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/mod.js", nil))
+
+	later := time.Now().Add(2 * time.Second)
+	other := filepath.Join(dir, "app.js")
+	if err := os.WriteFile(other, []byte("console.log('changed')"), 0o644); err != nil {
+		t.Fatalf("rewrite app.js: %v", err)
+	}
+	os.Chtimes(other, later, later)
+
+	req := httptest.NewRequest(http.MethodGet, "/mod.js", nil)
+	if lm := first.Header().Get("Last-Modified"); lm != "" {
+		req.Header.Set("If-Modified-Since", lm)
+	}
+	if etag := first.Header().Get("ETag"); etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	second := httptest.NewRecorder()
+	StaticHandler(dir).ServeHTTP(second, req)
+
+	if second.Code != http.StatusOK {
+		t.Fatalf("expected 200 with the new version, got %d", second.Code)
+	}
+	if second.Body.String() == first.Body.String() {
+		t.Errorf("body did not change across versions: %s", second.Body.String())
+	}
+}

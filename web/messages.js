@@ -3,32 +3,145 @@ import { state, isMine, canWriteInCurrentRoom } from './state.js?v=__ASSET_VERSI
 
 const messageList = document.getElementById('message-list');
 
-// İstek bir belirteçle korunur: daha önce açılmış bir odanın geç gelen
-// yanıtı, kullanıcının şu an baktığı odanın üstüne yazamaz.
+const PAGE_SIZE = 50;
+const NEWER_PAGE_SIZE = 100;
+const MAX_NEWER_ROUNDS = 10;
+
+// Listenin tepesindeki görünmez işaret; görünür olunca önceki sayfa yüklenir.
+const olderSentinel = document.createElement('div');
+olderSentinel.className = 'older-sentinel';
+olderSentinel.setAttribute('aria-hidden', 'true');
+const olderStatus = document.createElement('div');
+olderStatus.className = 'list-status';
+olderStatus.textContent = 'Önceki mesajlar yükleniyor…';
+
+const olderObserver = 'IntersectionObserver' in window
+  ? new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting) && state.currentRoomId) loadOlder(state.currentRoomId);
+  }, { root: messageList, rootMargin: '200px 0px 0px 0px' })
+  : null;
+olderObserver?.observe(olderSentinel);
+
+// replace: odayı sıfırdan, son sayfayla yükler. replace olmadan yalnız son
+// görülen mesajdan sonrakiler çekilir (yeniden bağlanma, uygulamaya dönüş).
 export async function loadMessages(roomId, { replace }) {
+  if (!replace) return loadNewer(roomId);
+
+  // Belirteç yalnız tam yüklemede artar: daha önce açılmış bir odanın geç
+  // gelen yanıtı, kullanıcının şu an baktığı odanın üstüne yazamaz.
   const token = ++state.roomLoadToken;
-  if (replace) state.initialLoadPending = true;
+  state.initialLoadPending = true;
   let messages;
   try {
-    messages = await getJSON(`/api/rooms/${roomId}/messages`);
+    messages = await getJSON(`/api/rooms/${roomId}/messages?limit=${PAGE_SIZE}`);
   } catch {
     return;
   } finally {
-    if (replace && token === state.roomLoadToken) {
+    if (token === state.roomLoadToken) {
       state.initialLoadPending = false;
       if (!messages) flushPendingMessages(roomId);
     }
   }
   if (token !== state.roomLoadToken || state.currentRoomId !== roomId) return;
 
-  if (replace) clearMessages();
-  const atBottom = isScrolledToBottom();
-  let rendered = messages.reduce((count, msg) => count + (renderMessage(msg) ? 1 : 0), 0);
-  if (replace) {
-    rendered += flushPendingMessages(roomId);
-    showEmptyState();
+  clearMessages();
+  state.hasOlder = messages.length >= PAGE_SIZE;
+  messages.forEach((msg) => renderMessage(msg));
+  flushPendingMessages(roomId);
+  showEmptyState();
+  scrollToBottom();
+}
+
+// Son görülen mesajdan sonrakileri sayfa sayfa çeker. Uzun bir kopukluktan
+// sonra fazla birikmişse odayı baştan yükler.
+export async function loadNewer(roomId) {
+  if (state.initialLoadPending) return; // tam yükleme zaten hepsini getirecek
+  if (state.newestId == null) return loadMessages(roomId, { replace: true });
+  const token = state.roomLoadToken;
+  for (let round = 0; round < MAX_NEWER_ROUNDS; round++) {
+    let messages;
+    try {
+      messages = await getJSON(`/api/rooms/${roomId}/messages?after=${state.newestId}&limit=${NEWER_PAGE_SIZE}`);
+    } catch {
+      return;
+    }
+    if (token !== state.roomLoadToken || state.currentRoomId !== roomId) return;
+    const atBottom = isScrolledToBottom();
+    const rendered = messages.reduce((count, msg) => count + (renderMessage(msg) ? 1 : 0), 0);
+    if (rendered > 0 && atBottom) scrollToBottom();
+    if (messages.length < NEWER_PAGE_SIZE) return;
   }
-  if (replace || (rendered > 0 && atBottom)) scrollToBottom();
+  return loadMessages(roomId, { replace: true });
+}
+
+export async function loadOlder(roomId) {
+  if (!state.hasOlder || state.olderLoading || state.oldestId == null) return;
+  const token = state.roomLoadToken;
+  state.olderLoading = true;
+  olderSentinel.after(olderStatus);
+  let messages;
+  try {
+    messages = await getJSON(`/api/rooms/${roomId}/messages?before=${state.oldestId}&limit=${PAGE_SIZE}`);
+  } catch {
+    messages = null;
+  } finally {
+    state.olderLoading = false;
+    olderStatus.remove();
+  }
+  if (!messages || token !== state.roomLoadToken || state.currentRoomId !== roomId) return;
+  // Yeni bir şey getirmeyen sayfa da sonu sayılır; aksi halde görünür kalan
+  // işaret aynı isteği durmadan tekrarlardı.
+  const added = prependMessages(messages);
+  if (messages.length < PAGE_SIZE || !added) state.hasOlder = false;
+  // Sayfa ekranı doldurmadıysa işaret hâlâ görünür; gözlemci yeniden
+  // tetiklenmeyeceği için elle devam edilir.
+  if (state.hasOlder && sentinelVisible()) loadOlder(roomId);
+}
+
+function sentinelVisible() {
+  const list = messageList.getBoundingClientRect();
+  const mark = olderSentinel.getBoundingClientRect();
+  return mark.bottom >= list.top - 200;
+}
+
+// Eski sayfayı scroll konumunu koruyarak listenin başına ekler ve sayfanın
+// son mesajı ile önceki ilk mesaj arasındaki gruplamayı yeniden hesaplar.
+// Eklenecek yeni mesaj yoksa false döner.
+function prependMessages(messages) {
+  const fresh = messages.filter((m) => !state.seenMessageIds.has(m.id));
+  if (fresh.length === 0) return false;
+  const fromBottom = messageList.scrollHeight - messageList.scrollTop;
+
+  const fragment = document.createDocumentFragment();
+  let prev = null;
+  fresh.forEach((msg) => {
+    state.seenMessageIds.add(msg.id);
+    fragment.append(...buildMessageNodes(prev, msg));
+    prev = msg;
+  });
+
+  const oldFirst = state.firstRendered;
+  if (oldFirst) {
+    const { startsGroup, newDay } = groupPosition(prev, oldFirst);
+    const bubble = messageList.querySelector(`.bubble[data-message-id="${oldFirst.id}"]`);
+    let node = bubble?.previousElementSibling;
+    while (node && (node.classList.contains('sender-name') || node.classList.contains('day-separator'))) {
+      const before = node.previousElementSibling;
+      if ((node.classList.contains('day-separator') && !newDay) ||
+          (node.classList.contains('sender-name') && !startsGroup)) {
+        node.remove();
+      }
+      node = before;
+    }
+    if (bubble && !startsGroup) bubble.classList.remove('group-start');
+  }
+
+  clearEmptyState();
+  (olderStatus.isConnected ? olderStatus : olderSentinel).after(fragment);
+  state.firstRendered = fresh[0];
+  state.oldestId = fresh[0].id;
+  messageList.scrollTop = messageList.scrollHeight - fromBottom;
+  return true;
 }
 
 // Geçmiş yüklenirken gelen yayınlar yeniden çizimde silinmesin diye
@@ -42,8 +155,13 @@ export function flushPendingMessages(roomId) {
 
 export function clearMessages() {
   messageList.innerHTML = '';
+  messageList.appendChild(olderSentinel);
   state.seenMessageIds.clear();
   state.lastRendered = null;
+  state.firstRendered = null;
+  state.oldestId = null;
+  state.newestId = null;
+  state.hasOlder = false;
 }
 
 const GROUP_WINDOW_SECONDS = 300;
@@ -94,6 +212,11 @@ export function renderMessage(msg, { animate = false } = {}) {
   if (animate) nodes[nodes.length - 1].classList.add('enter');
   messageList.append(...nodes);
   state.lastRendered = msg;
+  if (!state.firstRendered) state.firstRendered = msg;
+  if (msg.id != null) {
+    if (state.oldestId == null || msg.id < state.oldestId) state.oldestId = msg.id;
+    if (state.newestId == null || msg.id > state.newestId) state.newestId = msg.id;
+  }
   return true;
 }
 
