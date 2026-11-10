@@ -43,11 +43,6 @@ export function connectSocket(roomId) {
     } catch {
       return;
     }
-    if (state.initialLoadPending) {
-      state.pendingMessages.push(msg);
-      notify(msg);
-      return;
-    }
     receiveMessage(msg);
     notify(msg);
   });
