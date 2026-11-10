@@ -22,6 +22,9 @@ export const state = {
   newestId: null,
   hasOlder: false,
   olderLoading: false,
+  loadedRoomId: null,
+  catchingUp: false,
+  stuckToBottom: true,
   // Modüller arası döngüsel import'u önlemek için app.js'in doldurduğu
   // geri çağırmalar.
   hooks: {

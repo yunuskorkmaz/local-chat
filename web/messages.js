@@ -33,20 +33,26 @@ export async function loadMessages(roomId, { replace }) {
   // gelen yanıtı, kullanıcının şu an baktığı odanın üstüne yazamaz.
   const token = ++state.roomLoadToken;
   state.initialLoadPending = true;
-  let messages;
+  state.catchingUp = false;
+  // Önceki odanın mesajları ve sayfa imleçleri bu odaya hiç taşınmaz.
+  clearMessages();
+  showListStatus('Mesajlar yükleniyor…');
+  let messages = null;
   try {
     messages = await getJSON(`/api/rooms/${roomId}/messages?limit=${PAGE_SIZE}`);
   } catch {
-    return;
-  } finally {
-    if (token === state.roomLoadToken) {
-      state.initialLoadPending = false;
-      if (!messages) flushPendingMessages(roomId);
-    }
+    messages = null;
   }
-  if (token !== state.roomLoadToken || state.currentRoomId !== roomId) return;
+  if (token !== state.roomLoadToken) return; // daha yeni bir yükleme sürüyor
+  state.initialLoadPending = false;
+  if (state.currentRoomId !== roomId) return;
 
   clearMessages();
+  if (!messages) {
+    showLoadError(roomId);
+    return;
+  }
+  state.loadedRoomId = roomId;
   state.hasOlder = messages.length >= PAGE_SIZE;
   messages.forEach((msg) => renderMessage(msg));
   flushPendingMessages(roomId);
@@ -55,16 +61,43 @@ export async function loadMessages(roomId, { replace }) {
   noteRead();
 }
 
-// Açık oda görünür ve en alttaysa okunan son mesajı bildirir.
+function showListStatus(text) {
+  const status = document.createElement('p');
+  status.className = 'list-status';
+  status.textContent = text;
+  messageList.appendChild(status);
+}
+
+function showLoadError(roomId) {
+  const box = document.createElement('div');
+  box.className = 'load-error';
+  const text = document.createElement('p');
+  text.textContent = 'Mesajlar yüklenemedi. Bağlantını kontrol et.';
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'text-btn';
+  retry.textContent = 'Tekrar dene';
+  retry.addEventListener('click', () => loadMessages(roomId, { replace: true }));
+  box.append(text, retry);
+  messageList.appendChild(box);
+}
+
+// Açık oda yüklü, görünür ve en alttaysa okunan son mesajı bildirir.
 export function noteRead() {
+  if (state.loadedRoomId !== state.currentRoomId) return;
   if (!isChatVisible() || !isScrolledToBottom()) return;
   markRead(state.currentRoomId, state.newestId);
 }
 
-// Socket'ten ya da gönderim yanıtından gelen yeni mesaj.
+// Socket'ten ya da gönderim yanıtından gelen yeni mesaj. Oda yüklenirken ya
+// da kaçırılanlar çekilirken gelenler sıra bozulmasın diye bekletilir.
 export function receiveMessage(msg, { animate = true } = {}) {
   noteMessage(msg);
   if (msg.room_id !== state.currentRoomId) return false;
+  if (state.initialLoadPending || state.catchingUp || state.loadedRoomId !== msg.room_id) {
+    state.pendingMessages.push(msg);
+    return false;
+  }
   const atBottom = isScrolledToBottom();
   const rendered = renderMessage(msg, { animate });
   if (rendered && (atBottom || isMine(msg))) scrollToBottom();
@@ -74,6 +107,9 @@ export function receiveMessage(msg, { animate = true } = {}) {
 
 let scrollReadTimer = null;
 messageList.addEventListener('scroll', () => {
+  // Kullanıcının en altta olup olmadığı yalnız kaydırınca değişir; sonradan
+  // büyüyen bir resim bu bilgiyi bozmasın diye burada saklanır.
+  state.stuckToBottom = isScrolledToBottom();
   clearTimeout(scrollReadTimer);
   scrollReadTimer = setTimeout(noteRead, 150);
 }, { passive: true });
@@ -81,29 +117,47 @@ messageList.addEventListener('scroll', () => {
 // Son görülen mesajdan sonrakileri sayfa sayfa çeker. Uzun bir kopukluktan
 // sonra fazla birikmişse odayı baştan yükler.
 export async function loadNewer(roomId) {
-  if (state.initialLoadPending) return; // tam yükleme zaten hepsini getirecek
-  if (state.newestId == null) return loadMessages(roomId, { replace: true });
-  const token = state.roomLoadToken;
-  for (let round = 0; round < MAX_NEWER_ROUNDS; round++) {
-    let messages;
-    try {
-      messages = await getJSON(`/api/rooms/${roomId}/messages?after=${state.newestId}&limit=${NEWER_PAGE_SIZE}`);
-    } catch {
-      return;
-    }
-    if (token !== state.roomLoadToken || state.currentRoomId !== roomId) return;
-    const atBottom = isScrolledToBottom();
-    const rendered = messages.reduce((count, msg) => count + (renderMessage(msg) ? 1 : 0), 0);
-    if (messages.length > 0) noteMessage(messages[messages.length - 1]);
-    if (rendered > 0 && atBottom) scrollToBottom();
-    noteRead();
-    if (messages.length < NEWER_PAGE_SIZE) return;
+  if (state.initialLoadPending || state.catchingUp) return;
+  if (state.loadedRoomId !== roomId || state.newestId == null) {
+    return loadMessages(roomId, { replace: true });
   }
-  return loadMessages(roomId, { replace: true });
+  const token = state.roomLoadToken;
+  state.catchingUp = true;
+  let outcome = 'failed';
+  try {
+    for (let round = 0; round < MAX_NEWER_ROUNDS; round++) {
+      const messages = await getJSON(`/api/rooms/${roomId}/messages?after=${state.newestId}&limit=${NEWER_PAGE_SIZE}`);
+      if (token !== state.roomLoadToken || state.currentRoomId !== roomId) {
+        outcome = 'stale';
+        return;
+      }
+      const atBottom = isScrolledToBottom();
+      const rendered = messages.reduce((count, msg) => count + (renderMessage(msg) ? 1 : 0), 0);
+      if (messages.length > 0) noteMessage(messages[messages.length - 1]);
+      if (rendered > 0 && atBottom) scrollToBottom();
+      if (messages.length < NEWER_PAGE_SIZE) {
+        outcome = 'done';
+        return;
+      }
+    }
+    outcome = 'too-many';
+  } catch {
+    outcome = 'failed';
+  } finally {
+    state.catchingUp = false;
+    if (outcome !== 'stale' && token === state.roomLoadToken) {
+      // Beklerken gelen canlı mesajlar, çekilenlerden sonra sıralı eklenir.
+      const atBottom = isScrolledToBottom();
+      if (flushPendingMessages(roomId) > 0 && atBottom) scrollToBottom();
+      noteRead();
+    }
+  }
+  if (outcome === 'too-many') loadMessages(roomId, { replace: true });
 }
 
 export async function loadOlder(roomId) {
   if (!state.hasOlder || state.olderLoading || state.oldestId == null) return;
+  if (state.loadedRoomId !== roomId || !isChatVisible()) return;
   const token = state.roomLoadToken;
   state.olderLoading = true;
   olderSentinel.after(olderStatus);
@@ -126,7 +180,9 @@ export async function loadOlder(roomId) {
   if (state.hasOlder && sentinelVisible()) loadOlder(roomId);
 }
 
+// Gizli panelde ölçüler sıfır döner ve işaret hep "görünür" sanılırdı.
 function sentinelVisible() {
+  if (!isChatVisible() || messageList.getClientRects().length === 0) return false;
   const list = messageList.getBoundingClientRect();
   const mark = olderSentinel.getBoundingClientRect();
   return mark.bottom >= list.top - 200;
@@ -184,6 +240,8 @@ export function flushPendingMessages(roomId) {
 export function clearMessages() {
   messageList.innerHTML = '';
   messageList.appendChild(olderSentinel);
+  state.loadedRoomId = null;
+  state.stuckToBottom = true;
   state.seenMessageIds.clear();
   state.lastRendered = null;
   state.firstRendered = null;
@@ -300,10 +358,10 @@ function renderImage(msg, bubble) {
   img.loading = 'lazy';
   img.decoding = 'async';
   img.alt = msg.file.original_name;
-  // Resim yüklenince balon büyür; kullanıcı alttaysa alt kenara yapışık kalsın.
-  let stickToBottom = false;
+  // Resim yüklenince balon büyür; kullanıcı en alttaysa alt kenara yapışık
+  // kalsın, yukarı kaydırdıysa yerinden oynatılmasın.
   img.addEventListener('load', () => {
-    if (stickToBottom) scrollToBottom();
+    if (state.stuckToBottom) scrollToBottom();
   });
   // Dosya silinmiş ya da süresi dolmuşsa kırık resim yerine bağlantı kalır.
   img.addEventListener('error', () => {
@@ -316,11 +374,8 @@ function renderImage(msg, bubble) {
     downloadUrl: `/api/files/${msg.file.id}`,
     opener: button,
   }));
+  img.src = `/api/files/${msg.file.id}?inline=1`;
   button.appendChild(img);
-  queueMicrotask(() => {
-    stickToBottom = isScrolledToBottom();
-    img.src = `/api/files/${msg.file.id}?inline=1`;
-  });
   return button;
 }
 
@@ -379,6 +434,7 @@ export function formatTime(unixSeconds) {
 
 export function scrollToBottom() {
   messageList.scrollTop = messageList.scrollHeight;
+  state.stuckToBottom = true;
 }
 
 export function isScrolledToBottom() {
