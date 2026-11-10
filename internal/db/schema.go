@@ -49,6 +49,14 @@ CREATE TABLE IF NOT EXISTS room_reads (
 	PRIMARY KEY (user_id, room_id)
 );
 
+CREATE TABLE IF NOT EXISTS message_reactions (
+	message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	reactor_key TEXT NOT NULL,
+	emoji TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (message_id, reactor_key, emoji)
+);
+
 CREATE INDEX IF NOT EXISTS idx_messages_room_id ON messages(room_id, id);
 CREATE INDEX IF NOT EXISTS idx_messages_room_created ON messages(room_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_files_uploaded_at ON files(uploaded_at);
