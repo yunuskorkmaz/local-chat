@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -58,7 +59,13 @@ func ListMessagesHandler(conn *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		messages, err := db.ListMessages(conn, roomID)
+		page, err := parseMessagePage(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		messages, err := db.ListMessagesPage(conn, roomID, page)
 		if err != nil {
 			http.Error(w, "failed to list messages", http.StatusInternalServerError)
 			return
@@ -70,6 +77,47 @@ func ListMessagesHandler(conn *sql.DB) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, resp)
 	}
+}
+
+const (
+	defaultMessagePageSize = 50
+	maxMessagePageSize     = 100
+)
+
+// parseMessagePage reads limit/before/after; before and after are mutually
+// exclusive message ids.
+func parseMessagePage(r *http.Request) (db.MessagePage, error) {
+	q := r.URL.Query()
+	page := db.MessagePage{Limit: defaultMessagePageSize}
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > maxMessagePageSize {
+			return db.MessagePage{}, errors.New("invalid limit")
+		}
+		page.Limit = n
+	}
+	var err error
+	if page.Before, err = parseMessageID(q.Get("before")); err != nil {
+		return db.MessagePage{}, errors.New("invalid before")
+	}
+	if page.After, err = parseMessageID(q.Get("after")); err != nil {
+		return db.MessagePage{}, errors.New("invalid after")
+	}
+	if page.Before > 0 && page.After > 0 {
+		return db.MessagePage{}, errors.New("before and after are exclusive")
+	}
+	return page, nil
+}
+
+func parseMessageID(v string) (int64, error) {
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 {
+		return 0, errors.New("invalid id")
+	}
+	return n, nil
 }
 
 type createMessageRequest struct {

@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"slices"
 	"time"
 )
 
@@ -51,43 +52,77 @@ func InsertFileMessage(conn *sql.DB, roomID int64, sender string, fileID int64) 
 	return MessageView{ID: id, RoomID: roomID, SenderName: sender, Type: "file", CreatedAt: now, File: &file}, nil
 }
 
-func ListMessages(conn *sql.DB, roomID int64) ([]MessageView, error) {
-	rows, err := conn.Query(
-		`SELECT m.id, m.room_id, m.sender_name, m.type, m.content, m.created_at,
+// MessagePage selects a window of a room's messages by id. Before and After
+// are exclusive bounds and at most one of them is set; with neither, the most
+// recent Limit messages are returned.
+type MessagePage struct {
+	Before int64
+	After  int64
+	Limit  int
+}
+
+const messageSelect = `SELECT m.id, m.room_id, m.sender_name, m.type, m.content, m.created_at,
 		        f.id, f.original_name, f.stored_path, f.size_bytes, f.uploaded_at
 		 FROM messages m
 		 LEFT JOIN files f ON f.id = m.file_id
-		 WHERE m.room_id = ?
-		 ORDER BY m.created_at ASC, m.id ASC`,
-		roomID,
+		 WHERE m.room_id = ?`
+
+// ListMessagesPage returns the selected window in ascending id order.
+func ListMessagesPage(conn *sql.DB, roomID int64, p MessagePage) ([]MessageView, error) {
+	var (
+		rows *sql.Rows
+		err  error
 	)
+	descending := p.After <= 0
+	switch {
+	case p.After > 0:
+		rows, err = conn.Query(messageSelect+` AND m.id > ? ORDER BY m.id ASC LIMIT ?`, roomID, p.After, p.Limit)
+	case p.Before > 0:
+		rows, err = conn.Query(messageSelect+` AND m.id < ? ORDER BY m.id DESC LIMIT ?`, roomID, p.Before, p.Limit)
+	default:
+		rows, err = conn.Query(messageSelect+` ORDER BY m.id DESC LIMIT ?`, roomID, p.Limit)
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var messages []MessageView
+	messages := []MessageView{}
 	for rows.Next() {
-		var m MessageView
-		var fileID sql.NullInt64
-		var fileName, filePath sql.NullString
-		var fileSize, fileUploaded sql.NullInt64
-
-		if err := rows.Scan(&m.ID, &m.RoomID, &m.SenderName, &m.Type, &m.Content, &m.CreatedAt,
-			&fileID, &fileName, &filePath, &fileSize, &fileUploaded); err != nil {
+		m, err := scanMessage(rows)
+		if err != nil {
 			return nil, err
-		}
-		if fileID.Valid {
-			m.File = &FileRecord{
-				ID:           fileID.Int64,
-				RoomID:       m.RoomID,
-				OriginalName: fileName.String,
-				StoredPath:   filePath.String,
-				SizeBytes:    fileSize.Int64,
-				UploadedAt:   fileUploaded.Int64,
-			}
 		}
 		messages = append(messages, m)
 	}
-	return messages, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if descending {
+		slices.Reverse(messages)
+	}
+	return messages, nil
+}
+
+func scanMessage(rows *sql.Rows) (MessageView, error) {
+	var m MessageView
+	var fileID sql.NullInt64
+	var fileName, filePath sql.NullString
+	var fileSize, fileUploaded sql.NullInt64
+
+	if err := rows.Scan(&m.ID, &m.RoomID, &m.SenderName, &m.Type, &m.Content, &m.CreatedAt,
+		&fileID, &fileName, &filePath, &fileSize, &fileUploaded); err != nil {
+		return MessageView{}, err
+	}
+	if fileID.Valid {
+		m.File = &FileRecord{
+			ID:           fileID.Int64,
+			RoomID:       m.RoomID,
+			OriginalName: fileName.String,
+			StoredPath:   filePath.String,
+			SizeBytes:    fileSize.Int64,
+			UploadedAt:   fileUploaded.Int64,
+		}
+	}
+	return m, nil
 }
