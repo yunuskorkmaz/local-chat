@@ -17,6 +17,7 @@ export const state = {
   initialLoadPending: false,
   pendingMessages: [],
   lastRendered: null,
+  pushEnabled: false,
   messagesById: new Map(),
   replyTo: null,
   editing: null,

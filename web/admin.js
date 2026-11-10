@@ -1,5 +1,6 @@
 import { state, isAdmin, setStatus, currentRoom } from './state.js?v=__ASSET_VERSION__';
 import { loadRooms } from './rooms.js?v=__ASSET_VERSION__';
+import { refreshPushPanel } from './push.js?v=__ASSET_VERSION__';
 
 const accountBtn = document.getElementById('account-btn');
 const accountModal = document.getElementById('account-modal');
@@ -42,6 +43,9 @@ function switchTab(tabId) {
   });
   if (tabId === 'users' && isAdmin()) {
     loadUsers();
+  }
+  if (tabId === 'notifications') {
+    refreshPushPanel();
   }
 }
 

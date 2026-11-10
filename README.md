@@ -16,6 +16,8 @@ Self-hosted real-time chat for your home or small team. One Docker container, no
 - Unread counts and last-message preview in the room list
 - Long histories load page by page as you scroll up
 - Photos show inline and open full screen; other files download
+- Reply to, edit, delete and react to messages (long-press or right-click a message); "is typing" indicator
+- Push notifications when the app is closed (Account → Notifications, per-room mute with the bell)
 - File upload and download (size and retention configurable)
 - Installable PWA with share-target support on mobile
 - Roles: **admin**, **member**, and **guest**
@@ -81,6 +83,10 @@ GOMEMLIMIT=64MiB
 
 After login, use **Account** to change your password (admins can also manage users). Open a room and use **⋯** to set member access and guest view/write. Start a room name with an emoji (for example `🍳 Kitchen`) to use it as the room icon.
 
+### Push notifications
+
+Push needs HTTPS. On first start the server creates a VAPID key pair in `DATA_DIR/vapid.json`; keep that file (it is in the data volume), or every phone has to subscribe again. Set `VAPID_SUBJECT` (for example `mailto:you@example.com`) so push services such as Apple's accept the server. Only signed-in users get push; on iPhone it works only for the app added to the Home Screen (iOS 16.4+). A user who has the room open in a visible page is not notified.
+
 ### Running behind Cloudflare or another proxy
 
 The app does not terminate TLS; put it behind an HTTPS proxy so the PWA, service worker and install prompt work on phones.
@@ -117,6 +123,8 @@ SESSION_SECRET=dev-secret BOOTSTRAP_ADMIN=admin:admin DATA_DIR=./data go run ./c
 - Oda listesinde okunmamış sayısı ve son mesaj önizlemesi
 - Uzun geçmiş yukarı kaydırdıkça sayfa sayfa yüklenir
 - Fotoğraflar sohbette görünür, dokununca tam ekran açılır; diğer dosyalar iner
+- Mesaja yanıt ver, düzenle, sil, tepki ver (mesaja uzun bas ya da sağ tıkla); "yazıyor…" göstergesi
+- Uygulama kapalıyken push bildirimi (Hesap → Bildirimler, zil ile oda başına sessize alma)
 - Dosya yükleme / indirme (boyut ve saklama süresi ayarlanabilir)
 - Mobilde kurulabilir PWA ve paylaşım hedefi
 - Roller: **admin**, **üye**, **misafir**
@@ -181,6 +189,10 @@ GOMEMLIMIT=64MiB
 | **Misafir** | Gerekmez | Misafire açılan odaları görür; yazma ayrı açılırsa yazar |
 
 Girişten sonra **Hesap** ile şifreni değiştirebilirsin (admin kullanıcı da ekler). Odaya girip **⋯** ile üye erişimini ve misafir görüntüleme/yazma ayarlarını yönet. Oda adını emoji ile başlatırsan (örn. `🍳 Mutfak`) o emoji oda simgesi olur.
+
+### Push bildirimleri
+
+Push için HTTPS gerekir. İlk açılışta sunucu `DATA_DIR/vapid.json` içinde bir VAPID anahtar çifti üretir; bu dosyayı (veri biriminde durur) koru, yoksa her telefonun yeniden abone olması gerekir. Apple gibi push servislerinin sunucuyu kabul etmesi için `VAPID_SUBJECT` değerini ayarla (örn. `mailto:sen@ornek.com`). Push yalnız giriş yapmış kullanıcılar içindir; iPhone'da yalnız ana ekrana eklenmiş uygulamada çalışır (iOS 16.4+). Odayı açık ve görünür tutan kullanıcıya bildirim gitmez.
 
 ### Cloudflare ya da başka bir proxy arkasında çalıştırma
 

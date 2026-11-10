@@ -116,6 +116,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--s
 .form-status.ok { color: var(--success); }
 .section-hint { margin: 0; color: var(--slate); font-size: 15px; line-height: 1.45; }
 
+.icon-btn.hidden { display: none; }
 .offline-banner {
   position: fixed; top: 0; left: 0; right: 0; z-index: 70; text-align: center;
   padding: calc(0.35rem + env(safe-area-inset-top)) 1rem 0.35rem; font-size: 14px;

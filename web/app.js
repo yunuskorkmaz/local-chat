@@ -10,6 +10,7 @@ import {
   closeAccountModal, closeRoomSettings, roomSettingsOpen, loadUsers, loadRoomAccess,
 } from './admin.js?v=__ASSET_VERSION__';
 import './install.js?v=__ASSET_VERSION__';
+import { syncPush, detachPush, updateMuteButton } from './push.js?v=__ASSET_VERSION__';
 import { setConnectionDown } from './connection.js?v=__ASSET_VERSION__';
 import { cancelComposerMode } from './composer.js?v=__ASSET_VERSION__';
 import { resetTyping, closeMenu } from './interactions.js?v=__ASSET_VERSION__';
@@ -88,8 +89,8 @@ function applyRoleUI() {
   logoutBtn.classList.toggle('hidden', !loggedIn);
   accountBtn.classList.toggle('hidden', !loggedIn);
   adminTabs.forEach((tab) => tab.classList.toggle('hidden', !admin));
-  accountTabBar.classList.toggle('single-tab', !admin);
   roomSettingsBtn.classList.toggle('hidden', !admin || !state.currentRoomId);
+  updateMuteButton();
 
   if (loggedIn) {
     whoami.classList.remove('hidden');
@@ -109,6 +110,7 @@ async function showApp() {
   applyRoleUI();
   await loadRooms();
   startRoomRefresh();
+  syncPush();
   openRoomFromLink();
   if (isAdmin()) {
     await loadUsers();
@@ -144,6 +146,7 @@ guestContinue.addEventListener('click', () => {
 });
 
 logoutBtn.addEventListener('click', async () => {
+  await detachPush();
   await fetch('/api/logout', { method: 'POST' });
   state.currentRoomId = null;
   stopRoomRefresh();
@@ -215,8 +218,12 @@ document.addEventListener('visibilitychange', resumeIfStale);
 window.addEventListener('online', resumeIfStale);
 window.addEventListener('focus', resumeIfStale);
 
+// Giriş yapmış kullanıcılar izni Hesap → Bildirimler'den verir. Misafirlerin
+// push'u olmadığı için sekme içi bildirim izni ilk dokunuşta istenir.
 if ('Notification' in window && Notification.permission === 'default') {
-  document.addEventListener('click', () => Notification.requestPermission(), { once: true });
+  document.addEventListener('click', () => {
+    if (isGuest()) Notification.requestPermission();
+  }, { once: true });
 }
 
 if ('serviceWorker' in navigator) {
