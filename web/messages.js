@@ -498,6 +498,8 @@ export function isScrolledToBottom() {
 }
 
 export function notify(msg) {
+  // Push açıkken bildirimi service worker gösterir; çift bildirim olmasın.
+  if (state.pushEnabled) return;
   if (document.visibilityState === 'visible') return;
   if (isMine(msg)) return;
   if (!('Notification' in window)) return;

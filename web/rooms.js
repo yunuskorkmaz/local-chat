@@ -1,4 +1,5 @@
 import { getJSON, sendJSON } from './api.js?v=__ASSET_VERSION__';
+import { updateMuteButton } from './push.js?v=__ASSET_VERSION__';
 import { state, isGuest, isMine, isChatVisible, readStorage, writeStorage } from './state.js?v=__ASSET_VERSION__';
 
 const roomList = document.getElementById('room-list');
@@ -211,6 +212,7 @@ export function renderRoomList() {
     state.rooms.forEach((room) => roomList.appendChild(renderRoomItem(room)));
   }
   updateAppBadge();
+  updateMuteButton();
 }
 
 function renderRoomItem(room) {

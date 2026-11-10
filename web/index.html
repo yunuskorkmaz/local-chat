@@ -78,6 +78,7 @@
         </button>
         <span id="current-room-avatar" class="magnet magnet-sm" aria-hidden="true"></span>
         <h2 id="current-room-name" class="chat-title"></h2>
+        <button id="mute-btn" class="icon-btn hidden" type="button" aria-pressed="false">🔔</button>
         <button id="room-settings-btn" class="icon-btn hidden" type="button" title="Oda ayarları" aria-label="Oda ayarları">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
         </button>
@@ -142,6 +143,7 @@
 
       <div id="account-tab-bar" class="tab-bar" role="tablist" aria-label="Hesap bölümleri">
         <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="password" id="tab-password">Şifre</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="notifications" id="tab-notifications">Bildirimler</button>
         <button type="button" class="tab-btn admin-tab hidden" role="tab" aria-selected="false" data-tab="users" id="tab-users">Kullanıcılar</button>
       </div>
 
@@ -159,6 +161,15 @@
           <p id="password-status" class="form-status hidden"></p>
           <button type="submit">Şifreyi kaydet</button>
         </form>
+      </section>
+
+      <section id="tab-panel-notifications" class="tab-panel hidden" role="tabpanel" data-tab-panel="notifications" hidden>
+        <p class="section-hint">Uygulama kapalıyken bile yeni mesajlar için bildirim al. Tek bir odayı sessize almak için sohbet başlığındaki zile dokun.</p>
+        <label class="toggle-row">
+          <input id="push-toggle" type="checkbox">
+          <span>Bildirimleri aç</span>
+        </label>
+        <p id="push-status" class="form-status hidden"></p>
       </section>
 
       <section id="tab-panel-users" class="tab-panel hidden" role="tabpanel" data-tab-panel="users" hidden>
