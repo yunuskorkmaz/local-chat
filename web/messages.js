@@ -1,6 +1,7 @@
 import { getJSON } from './api.js?v=__ASSET_VERSION__';
 import { state, isMine, canWriteInCurrentRoom, isChatVisible } from './state.js?v=__ASSET_VERSION__';
 import { markRead, noteMessage } from './rooms.js?v=__ASSET_VERSION__';
+import { openViewer } from './viewer.js?v=__ASSET_VERSION__';
 
 const messageList = document.getElementById('message-list');
 
@@ -275,7 +276,10 @@ export function buildMessageNodes(prev, msg) {
   time.className = 'bubble-time';
   time.textContent = formatTime(msg.created_at);
 
-  if (msg.type === 'file' && msg.file) {
+  if (msg.type === 'file' && msg.file && msg.file.is_image) {
+    bubble.classList.add('has-image');
+    bubble.appendChild(renderImage(msg, bubble));
+  } else if (msg.type === 'file' && msg.file) {
     bubble.appendChild(renderFile(msg));
   } else {
     const text = document.createElement('span');
@@ -285,6 +289,39 @@ export function buildMessageNodes(prev, msg) {
   bubble.appendChild(time);
   nodes.push(bubble);
   return nodes;
+}
+
+function renderImage(msg, bubble) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'image-bubble';
+  button.setAttribute('aria-label', `Fotoğrafı aç: ${msg.file.original_name}`);
+  const img = document.createElement('img');
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.alt = msg.file.original_name;
+  // Resim yüklenince balon büyür; kullanıcı alttaysa alt kenara yapışık kalsın.
+  let stickToBottom = false;
+  img.addEventListener('load', () => {
+    if (stickToBottom) scrollToBottom();
+  });
+  // Dosya silinmiş ya da süresi dolmuşsa kırık resim yerine bağlantı kalır.
+  img.addEventListener('error', () => {
+    bubble.classList.remove('has-image');
+    button.replaceWith(renderFile(msg));
+  });
+  button.addEventListener('click', () => openViewer({
+    src: img.currentSrc || img.src,
+    name: msg.file.original_name,
+    downloadUrl: `/api/files/${msg.file.id}`,
+    opener: button,
+  }));
+  button.appendChild(img);
+  queueMicrotask(() => {
+    stickToBottom = isScrolledToBottom();
+    img.src = `/api/files/${msg.file.id}?inline=1`;
+  });
+  return button;
 }
 
 function renderFile(msg) {
