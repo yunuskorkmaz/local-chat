@@ -41,7 +41,8 @@ thumbnail üretimi, okundu bilgisinin diğer kişilere gösterilmesi
   damgası taşır (aşağıda "Ön yüz yapısı").
 - Uygulama internete açık. Misafir erişimine açılmış oda internetten herkesçe
   görülebilir. Bu pakette kod değişikliği yok; README'ye "misafir erişimi
-  açıksa Cloudflare Access önerilir" notu eklenir.
+  açıksa Cloudflare Access önerilir" notu eklenir ve `design.md`'deki
+  "public internet deployment" kapsam dışı maddesi bu gerçeğe göre güncellenir.
 
 ## Görsel yön: "buzdolabı magnetleri"
 
@@ -49,7 +50,7 @@ Bir evin ortak iletişim yüzeyi buzdolabı kapısıdır: renkli magnetler, alt�
 notlar. Tasarım bunu tek bir yerde kullanır: **her odanın kendi rengi var**.
 Bu renk oda avatarında (yuvarlak "magnet"), sohbet başlığındaki ince şeritte,
 o odadaki kendi mesaj balonlarında ve okunmamış rozetinde görünür. Kalan her
-şey sakin ve nötr. Böylece "Mutfak" hep hardal, "Aile" hep mercan olur ve
+şey sakin ve nötr. Böylece "Mutfak" hep hardal, "Aile" hep gül olur ve
 kişi hangi odada olduğunu renkten bilir.
 
 Oda rengi, oda id'sinden sabit bir paletten seçilir (şema değişikliği yok).
@@ -70,19 +71,17 @@ Açık tema (porselen):
 Koyu tema: zemin `#172022`, panel `#202B2E`, metin `#E6ECEA`, ikincil
 `#93A19F`, çizgi `#2E3B3E`.
 
-Magnet paleti (oda renkleri, iki temada da yeterli kontrastlı; balon
-metni beyaz ya da ink, renk başına sabit):
+Magnet paleti (oda renkleri). Balon metni renk başına sabit; oranlar WCAG
+formülüyle hesaplandı, hepsi AA (4.5:1) üstünde:
 
-| Ad | Hex | Balon metni |
-|---|---|---|
-| mustard | `#D9A21B` | ink |
-| coral | `#E4664F` | beyaz |
-| moss | `#5B8A3C` | beyaz |
-| sky | `#2F7FB5` | beyaz |
-| plum | `#8A4F8F` | beyaz |
-| teal | `#24877C` | beyaz |
-
-Kontrast uygulamada WCAG AA (4.5:1) ile doğrulanır; tutmayan renk koyulaştırılır.
+| Ad | Hex | Balon metni | Kontrast |
+|---|---|---|---|
+| mustard | `#D9A21B` | ink | 6.4 |
+| rose | `#B23A5E` | beyaz | 5.7 |
+| moss | `#4A7531` | beyaz | 5.4 |
+| sky | `#256C9C` | beyaz | 5.7 |
+| plum | `#8A4F8F` | beyaz | 5.8 |
+| teal | `#1D7067` | beyaz | 5.9 |
 
 ### Tipografi
 
@@ -198,7 +197,10 @@ Bağlantını kontrol edip tekrar dene."
 
 - İstemci yazarken socket'e en fazla 3 sn'de bir `{"event":"typing"}` gönderir.
 - Sunucu, `readPump`'ta bu frame'i tanır ve aynı odadaki diğer istemcilere
-  `{"event":"typing","name":"Ayşe"}` yayar (gönderen hariç). İsim bağlantı
+  `{"event":"typing","name":"Ayşe"}` yayar (gönderen hariç). Uygulama
+  internete açık olduğu için kısıtlar sunucuda: bağlantıda `CanWriteRoom`
+  yoksa typing yok sayılır; bağlantı başına 2 sn'de en fazla bir yayın,
+  frame boyutu en fazla 256 bayt (`SetReadLimit`). İsim bağlantı
   kurulurken belirlenir: giriş yapmışsa kullanıcı adı, misafirse
   `?guest_name=` ile `resolveSender` kuralı.
 - Alıcı 5 sn içinde yenisi gelmezse göstergeyi kaldırır; o kişiden mesaj
@@ -208,8 +210,12 @@ Bağlantını kontrol edip tekrar dene."
 
 Şema (migration ile, `columnExists` kalıbı):
 
-- `messages.sender_user_id INTEGER NULL` (giriş yapmış gönderen; misafirde NULL)
-- `messages.reply_to_id INTEGER NULL REFERENCES messages(id)`
+- `messages.sender_user_id INTEGER NULL` (giriş yapmış gönderen; misafirde NULL).
+  Migration geçmişi doldurur: `sender_name` bir `username` ile birebir eşleşen
+  mesajlara o kullanıcının id'si yazılır (`(misafir)` ekli adlar eşleşmez).
+- `messages.reply_to_id INTEGER NULL REFERENCES messages(id) ON DELETE SET NULL`
+  (`foreign_keys = ON` açık; bu olmadan, yanıtlanmış bir dosya mesajı
+  süresi dolunca silinemez ve temizlik takılır).
 - `messages.edited_at INTEGER NULL`, `messages.deleted_at INTEGER NULL`
 - Tablo `message_reactions(message_id, reactor_key, emoji, created_at)`,
   PK `(message_id, reactor_key, emoji)`, mesaj silinince cascade.
@@ -224,8 +230,13 @@ Kurallar:
 - **Düzenle:** `PATCH /api/messages/{id} {"content"}`; yalnız metin mesajı,
   yalnız sahibi (`sender_user_id == ac.UserID`). Balonda "düzenlendi".
 - **Sil:** `DELETE /api/messages/{id}`; sahibi ya da admin. Yumuşak silme:
-  `deleted_at` dolar, içerik boşalır, tepkiler silinir; dosya mesajıysa dosya
-  diskten ve `files`'tan kaldırılır. Balon "Bu mesaj silindi" olur.
+  `deleted_at` dolar, içerik boşalır, tepkiler silinir; dosya mesajıysa tek
+  işlemde önce `messages.file_id` NULL yapılır, sonra `files` satırı silinir,
+  en son dosya diskten kaldırılır (mevcut `DeleteFile` mesajı sert sildiği
+  için burada kullanılmaz). Balon "Bu mesaj silindi" olur.
+- Süresi dolan dosyalar (`FILE_RETENTION_DAYS`) bugünkü gibi mesajıyla
+  birlikte sert silinir; ona verilmiş yanıtların `reply_to_id`'si NULL olur
+  ve alıntı "Silinmiş mesaj" gösterir.
 - Misafir mesajları düzenlenemez/silinemez (misafir kimliği doğrulanamaz);
   admin silebilir.
 - **Tepki:** `PUT /api/messages/{id}/reactions/{emoji}` ekler,
@@ -264,7 +275,10 @@ reactor_keys}` taşır, istemci `mine`'ı kendi anahtarından hesaplar.
 
 - Bağımlılık: `github.com/SherClockHolmes/webpush-go` (VAPID + şifreleme).
 - VAPID anahtarları ilk açılışta üretilir, `DATA_DIR/vapid.json`'a yazılır.
-  `VAPID_SUBJECT` ortam değişkeni (yoksa `mailto:admin@localhost`).
+  `VAPID_SUBJECT` ortam değişkeni (`mailto:` ya da `https:` URL). Apple'ın push
+  servisi geçersiz subject'i reddedebildiği için varsayılan değer ve
+  kütüphanenin `mailto:` önekleme davranışı uygulamada iOS cihazla doğrulanır;
+  tanımlı değilse açılışta uyarı loglanır.
 - Yalnız giriş yapmış kullanıcılar abone olabilir (misafirin kalıcı kimliği yok).
 - Tablolar: `push_subscriptions(id, user_id, endpoint UNIQUE, p256dh, auth,
   created_at)`, `room_mutes(user_id, room_id)` PK ikisi, cascade.
@@ -272,9 +286,17 @@ reactor_keys}` taşır, istemci `mine`'ı kendi anahtarından hesaplar.
   `DELETE /api/push/subscribe`, `PUT|DELETE /api/rooms/{id}/mute`.
   `/api/rooms` yanıtına `muted` eklenir.
 - Gönderim: yeni mesaj kaydedilince arka planda, odayı görebilen ve gönderen
-  olmayan, odayı sessize almamış, o odada açık WebSocket'i olmayan kullanıcıların
-  tüm aboneliklerine. Hub istemciyi `user_id` ile tutar ki "açık socket var mı"
-  sorulabilsin. Eşzamanlılık en fazla 4 gönderim; 404/410 dönen abonelik silinir.
+  olmayan, odayı sessize almamış ve o odayı şu an **görünür** bir socket ile
+  izlemeyen kullanıcıların tüm aboneliklerine.
+  - "Açık socket" yetmez: telefonlar arka plandaki socket'i kapatmadan
+    dondurur (sunucu bunu 60 sn okuma süresi dolana kadar açık sanır) ve
+    masaüstünde açık unutulmuş bir sekme o odanın tüm telefon bildirimlerini
+    keserdi.
+  - Bu yüzden istemci `visibilitychange`'te `{"event":"visibility","visible":bool}`
+    gönderir; hub istemciyi `user_id` ve `visible` bayrağıyla tutar ve yalnız
+    görünür socket bildirimi bastırır. Bayrak bağlantı açılırken `true` başlar.
+  - Bastırma service worker'da yapılmaz: Safari her push için görünür bildirim
+    ister (`userVisibleOnly`), göstermeyen siteden izni geri alabilir. Eşzamanlılık en fazla 4 gönderim; 404/410 dönen abonelik silinir.
   Sunucu kapanırken bekleyen gönderimler 5 sn içinde bırakılır.
 - Yük: `{room_id, room_name, sender_name, preview}` (önizleme 120 karakter;
   dosyada "📷 Fotoğraf" / "📎 dosya adı").
@@ -326,7 +348,9 @@ TDD, `go test ./...`:
   resim ve uzantısı `.png` olan HTML, push abonelik CRUD, sessize alma,
   push alıcı seçimi (gönderen, sessize alan, açık socket'i olan hariç) —
   gönderici arayüzü sahte ile.
-- ws: typing frame'inin gönderen hariç yayılması, hub'ın `user_id`'li sorgusu.
+- ws: typing frame'inin gönderen hariç yayılması, yazma yetkisi olmayan
+  bağlantının typing'inin yok sayılması, hız sınırı, `visibility` bayrağı ve
+  hub'ın "bu kullanıcı odayı görünür izliyor mu" sorgusu.
 - static: `.js` içinde sürüm yer tutucusunun değişmesi.
 - Ön yüz için test altyapısı yok; telefon ve masaüstü genişliğinde elle
   (açık/koyu tema, iOS ve Android kurulum, push, uzun basma menüsü).
