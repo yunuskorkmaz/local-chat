@@ -199,17 +199,21 @@ export function attachBubbleActions(bubble, msg) {
   let timer = null;
   let startX = 0;
   let startY = 0;
+  let longPressedAt = 0;
   const cancel = () => {
     clearTimeout(timer);
     timer = null;
   };
   bubble.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || e.target.closest('a, button')) return;
+    // Fotoğraf ve alıntı da düğmedir ama menü açabilmeli; bağlantılar ve
+    // diğer düğmeler (tepki çipi, paylaş) kendi işini yapar.
+    if (e.pointerType === 'mouse' || e.target.closest('a, button:not(.image-bubble):not(.quote)')) return;
     startX = e.clientX;
     startY = e.clientY;
     cancel();
     timer = setTimeout(() => {
       timer = null;
+      longPressedAt = Date.now();
       if (navigator.vibrate) navigator.vibrate(15);
       openMenu(msg, bubble);
     }, LONG_PRESS_MS);
@@ -218,6 +222,13 @@ export function attachBubbleActions(bubble, msg) {
     if (timer && Math.hypot(e.clientX - startX, e.clientY - startY) > LONG_PRESS_SLOP_PX) cancel();
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => bubble.addEventListener(type, cancel));
+  // Uzun basış bırakılınca gelen tıklama fotoğrafı açmasın, alıntıya kaymasın.
+  bubble.addEventListener('click', (e) => {
+    if (Date.now() - longPressedAt < 700) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
   bubble.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     openMenu(msg, bubble);

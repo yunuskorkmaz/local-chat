@@ -67,13 +67,23 @@ func nullableID(id int64) any {
 	return id
 }
 
+// ValidateReply checks that a reply target exists, is not deleted and lives
+// in the same room. A zero id means "not a reply" and is always valid.
+func ValidateReply(conn *sql.DB, roomID, replyToID int64) error {
+	if replyToID == 0 {
+		return nil
+	}
+	var targetRoom int64
+	err := conn.QueryRow(`SELECT room_id FROM messages WHERE id = ? AND deleted_at IS NULL`, replyToID).Scan(&targetRoom)
+	if err != nil || targetRoom != roomID {
+		return ErrInvalidReply
+	}
+	return nil
+}
+
 func InsertMessage(conn *sql.DB, m NewMessage) (MessageView, error) {
-	if m.ReplyToID != 0 {
-		var roomID int64
-		err := conn.QueryRow(`SELECT room_id FROM messages WHERE id = ? AND deleted_at IS NULL`, m.ReplyToID).Scan(&roomID)
-		if err != nil || roomID != m.RoomID {
-			return MessageView{}, ErrInvalidReply
-		}
+	if err := ValidateReply(conn, m.RoomID, m.ReplyToID); err != nil {
+		return MessageView{}, err
 	}
 	kind := "text"
 	if m.FileID != 0 {
@@ -320,8 +330,14 @@ func EditMessage(conn *sql.DB, id, userID int64, content string) (MessageView, e
 	if m.Type != "text" || userID == 0 || m.SenderUserID != userID {
 		return MessageView{}, ErrForbidden
 	}
-	if _, err := conn.Exec(`UPDATE messages SET content = ?, edited_at = ? WHERE id = ?`, content, time.Now().Unix(), id); err != nil {
+	// The guard keeps an edit that raced with a delete from writing text back
+	// into a deleted row.
+	res, err := conn.Exec(`UPDATE messages SET content = ?, edited_at = ? WHERE id = ? AND deleted_at IS NULL`, content, time.Now().Unix(), id)
+	if err != nil {
 		return MessageView{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return MessageView{}, ErrNotFound
 	}
 	return GetMessage(conn, id)
 }

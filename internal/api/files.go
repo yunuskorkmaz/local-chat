@@ -55,6 +55,12 @@ func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeByt
 			return
 		}
 
+		replyTo, _ := strconv.ParseInt(r.FormValue("reply_to_id"), 10, 64)
+		if err := db.ValidateReply(conn, roomID, replyTo); err != nil {
+			http.Error(w, "reply target is not in this room", http.StatusBadRequest)
+			return
+		}
+
 		filesDir := filepath.Join(dataDir, "files")
 		if err := os.MkdirAll(filesDir, 0o755); err != nil {
 			http.Error(w, "failed to store file", http.StatusInternalServerError)
@@ -89,7 +95,6 @@ func UploadFileHandler(conn *sql.DB, hub *ws.Hub, dataDir string, maxFileSizeByt
 		}
 
 		sender := resolveSender(conn, ac, r.FormValue("guest_name"))
-		replyTo, _ := strconv.ParseInt(r.FormValue("reply_to_id"), 10, 64)
 		msg, err := db.InsertMessage(conn, db.NewMessage{
 			RoomID: roomID, SenderName: sender, SenderUserID: senderUserID(ac),
 			ReplyToID: replyTo, FileID: fileRecord.ID,

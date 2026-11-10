@@ -137,3 +137,17 @@ func TestCreateMessage_NotifiesAfterSaving(t *testing.T) {
 		t.Errorf("notifier saw %+v", f.notif.got)
 	}
 }
+
+func TestPushSubscribeHandler_RejectsInternalHosts(t *testing.T) {
+	f := newPushFixture(t)
+	for _, host := range []string{"localhost", "192.168.1.1", "10.0.0.5", "[::1]", "printer", "127.0.0.1:8080"} {
+		body := `{"endpoint":"https://` + host + `/push","keys":{"p256dh":"a","auth":"b"}}`
+		if rec := f.do(&f.member, http.MethodPost, "/api/push/subscribe", body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: expected 400, got %d", host, rec.Code)
+		}
+	}
+	ok := `{"endpoint":"https://updates.push.services.mozilla.com/wpush/v2/abc","keys":{"p256dh":"a","auth":"b"}}`
+	if rec := f.do(&f.member, http.MethodPost, "/api/push/subscribe", ok); rec.Code != http.StatusNoContent {
+		t.Errorf("public push service host: expected 204, got %d", rec.Code)
+	}
+}

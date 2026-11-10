@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"unicode/utf8"
 
 	"local-chat/internal/auth"
 	"local-chat/internal/db"
@@ -58,8 +59,12 @@ func EditMessageHandler(conn *sql.DB, hub *ws.Hub) http.HandlerFunc {
 			return
 		}
 		var req editMessageRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMessageBodyBytes)).Decode(&req); err != nil {
 			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+		if utf8.RuneCountInString(req.Content) > maxMessageRunes {
+			http.Error(w, "message is too long", http.StatusBadRequest)
 			return
 		}
 		ac := auth.FromContext(r.Context())

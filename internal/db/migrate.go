@@ -57,6 +57,11 @@ func migrateMessageInteractions(conn *sql.DB) error {
 			}
 		}
 	}
+	// Retention cleanup hard-deletes messages; ON DELETE SET NULL on
+	// reply_to_id needs this index to avoid scanning the table per delete.
+	if _, err := conn.Exec(`CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages(reply_to_id)`); err != nil {
+		return fmt.Errorf("index reply_to_id: %w", err)
+	}
 	return nil
 }
 
